@@ -1,0 +1,580 @@
+import { Component, OnInit, OnDestroy } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
+
+import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
+import { StatsGridComponent, StatItem } from '../../shared/components/stats-grid/stats-grid.component';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { PageAccessibilityDirective } from '../../shared/directives/page-accessibility.directive';
+import { AuthService } from '../../services/auth.service';
+import { FirebaseService } from '../../services/firebase.service';
+import { normalizeTourTypeIds } from '../../utils/tour-type-utils';
+
+// ─── Firebase imports for transactions ────────────────────────────────────
+import { getFirestore, doc, runTransaction, collection, addDoc, getDoc } from 'firebase/firestore';
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { environment } from '../../../environments/environment';
+
+// ─── Interfaces ───────────────────────────────────────────────────────────────
+
+interface Tourist {
+  name: string;
+  email: string;
+}
+
+interface Session {
+  id: string;
+  touristName: string;
+  email: string;
+  guideName: string;
+  destination: string;
+  tourDate: string;
+  tourists: number;
+  status: 'On-going' | 'Completed' | 'Cancelled';
+  touristList?: Tourist[];
+  createdAt?: string;
+}
+
+interface TouristInfo {
+  name: string;
+  email: string;
+  destination: string;
+  tourDate: string;
+  guideName: string;
+  tourists: number;
+  touristList: Tourist[];
+}
+
+// ─── NEW: Available slot from tourGuides ──────────────────────────────────
+interface AvailableSlot {
+  guideId: string;
+  guideName: string;
+  tourTypeNames: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  maxSpots: number;
+  sessionCount: number;
+  availableSpots: number;
+  slotIndex: number; // index in the guide's availabilitySlots array
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+@Component({
+  selector: 'app-tourguide',
+  templateUrl: './tour-guide-page.html',
+  styleUrls: ['./tour-guide-page.scss'],
+  standalone: true,
+  imports: [CommonModule, FormsModule, AdminLayoutComponent, StatsGridComponent, FilterBarComponent, PaginationComponent, PageAccessibilityDirective]
+})
+export class TourGuidePage implements OnInit, OnDestroy {
+
+  // Permission flags
+  canUpdateSession = false;
+  isSuperAdmin     = false;
+  canDeleteSession = false;
+
+  // UI states
+  isLoading        = true;
+  showTouristModal = false;
+  selectedTourist: TouristInfo | null = null;
+
+  // Filters
+  filterName   = '';
+  filterDate   = '';
+  filterStatus = 'All';
+
+  // Pagination
+  currentPage  = 1;
+  itemsPerPage = 10;
+  totalItems   = 0;
+
+  // Data
+  allSession:      Session[] = [];
+  filteredSession: Session[] = [];
+
+  // ─── NEW: Available slots ──────────────────────────────────────────────────
+  availableSlots: AvailableSlot[] = [];
+  allTourTypes: { id: string; name: string }[] = [];
+  showSlotSessionModal = false;
+  selectedSlot: AvailableSlot | null = null;
+  slotSessionForm = {
+    touristName: '',
+    touristEmail: ''
+  };
+
+  private SessionSub?: Subscription;
+  private db: any; // Firestore instance
+
+  // ─── Collection path in Firestore ─────────────────────────────────────────
+  private readonly COLLECTION = 'sessions';
+
+  constructor(
+    private authService:     AuthService,
+    private firebaseService: FirebaseService
+  ) {
+    // Initialise Firestore
+    const app = getApps().find(a => a.name === '[DEFAULT]')
+      ?? initializeApp(environment.firebase);
+    this.db = getFirestore(app);
+  }
+
+  // ─── Lifecycle ─────────────────────────────────────────────────────────────
+
+  ngOnInit() {
+    this.setPermissions();
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.resetFilters();
+    this.loadSession();
+    this.loadAvailableSlots(); // NEW
+  }
+
+  ionViewWillEnter() {
+    this.resetFilters();
+    this.loadSession();
+    this.loadAvailableSlots(); // NEW
+  }
+
+  ngOnDestroy() {
+    this.SessionSub?.unsubscribe();
+  }
+
+  // ─── Firestore ─────────────────────────────────────────────────────────────
+
+  /**
+   * Load the sessions collection from Firestore and keep the list in sync.
+   */
+  loadSession() {
+    this.isLoading = true;
+
+    // Tear down any previous subscription before creating a new one to
+    // avoid leaking multiple listeners when this method is called
+    // repeatedly (ngOnInit, ionViewWillEnter, manual refresh button, etc.).
+    this.SessionSub?.unsubscribe();
+    this.SessionSub = undefined;
+
+    this.firebaseService.getData(this.COLLECTION)
+      .then((data: Record<string, any> | null) => {
+        if (!data) {
+          this.allSession  = [];
+        } else {
+          this.allSession = Object.keys(data).map((key) => {
+            const raw = data[key];
+            return this.mapSession({ ...raw, id: key });
+          }).sort((a, b) => this.compareSession(a, b));
+        }
+
+        this.applyFilters();
+      })
+      .catch((err: any) => {
+        console.error('Failed to load Session from Firestore:', err);
+      })
+      .finally(() => {
+        this.isLoading = false;
+      });
+
+    // ── Real‑time listener ──────────────────────────────────────────────────
+    this.SessionSub = this.firebaseService
+      .listenToData(this.COLLECTION)
+      .subscribe({
+        next: (data: Record<string, any> | null) => {
+          if (!data) {
+            this.allSession = [];
+          } else {
+            this.allSession = Object.keys(data).map((key) => {
+              const raw = data[key];
+              return this.mapSession({ ...raw, id: key });
+            }).sort((a, b) => this.compareSession(a, b));
+          }
+
+          this.applyFilters();
+        },
+        error: (err: any) => {
+          console.error('Failed to listen for Session updates:', err);
+        }
+      });
+  }
+
+  /** Map raw Firestore data to the Session interface. */
+  private mapSession(raw: any): Session {
+    // The real `sessions/{id}` schema (see sessionService.ts) stores
+    // `tourists` as an array of { uid, name, email, joinedAt } objects
+    // (not a count) and has no `touristList` field at all — the per-tourist
+    // details live on that same `tourists` array. Reading `tourists`
+    // straight into a `number` field let the raw array leak into the
+    // template, which rendered it as "[object Object]" (or blank, for
+    // empty pending sessions).
+    const touristEntries: Tourist[] = Array.isArray(raw.tourists)
+      ? raw.tourists.map((t: any) => ({ name: t.name ?? '', email: t.email ?? '' }))
+      : (Array.isArray(raw.touristList) ? raw.touristList : []);
+
+    // Real session docs also have no `tourDate` field — only `startTime`
+    // (an ISO string). Without this fallback the Tour Date column is blank
+    // for every row created by the normal QR/booking flow.
+    const tourDate = raw.tourDate
+      ?? (raw.startTime
+        ? new Date(raw.startTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '');
+
+    return {
+      id:          raw.id          ?? '',
+      touristName: raw.touristName ?? raw.name ?? touristEntries[0]?.name ?? '',
+      email:       raw.email       ?? touristEntries[0]?.email ?? '',
+      guideName:   raw.guideName   ?? '',
+      destination: raw.destination ?? raw.destinationName ?? '',
+      tourDate,
+      tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
+      status:      this.mapSessionStatus(raw.status),
+      touristList: touristEntries,
+      createdAt:   raw.createdAt ?? ''
+    };
+  }
+
+  /**
+   * Real session docs store status as 'pending' | 'active' | 'ended'
+   * (see sessionService.ts). cancelSession() below writes 'Cancelled'
+   * directly onto the same field. The table's badge classes and status
+   * filter only know 'On-going' | 'Completed' | 'Cancelled', so raw values
+   * must be translated — otherwise the status text shows the raw lowercase
+   * value and the colored badge/filter never match anything.
+   */
+  private mapSessionStatus(raw: string | undefined): 'On-going' | 'Completed' | 'Cancelled' {
+    if (raw === 'Cancelled') return 'Cancelled';
+    if (raw === 'ended') return 'Completed';
+    return 'On-going'; // 'pending' | 'active' | anything else/missing
+  }
+
+  private compareSession(a: Session, b: Session): number {
+    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (aTime !== bTime) return bTime - aTime; // Newest first
+    return b.tourDate.localeCompare(a.tourDate);
+  }
+
+  // ─── NEW: Load available slots from tourGuides ────────────────────────────
+
+  async loadAvailableSlots() {
+    try {
+      // Load tour types if not already loaded
+      if (this.allTourTypes.length === 0) {
+        await this.loadTourTypes();
+      }
+
+      const data = await this.firebaseService.getData('tourGuides');
+      if (!data) {
+        this.availableSlots = [];
+        return;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const slots: AvailableSlot[] = [];
+
+      Object.keys(data).forEach((guideId) => {
+        const guide = data[guideId];
+        const slotsArray = guide.availabilitySlots || [];
+        slotsArray.forEach((slot: any, index: number) => {
+          // Only future dates and not full
+          if (slot.date >= today) {
+            const session = slot.sessionCount || 0;
+            const max = slot.maxSpots || 10;
+            if (session < max) {
+              // Get tour type names from IDs
+              const tourTypeIds = normalizeTourTypeIds(guide.tourTypeIds);
+              const tourTypeNames = tourTypeIds
+                .map((id: string) => this.allTourTypes.find(t => t.id === id)?.name || id)
+                .join(', ') || 'Unknown';
+
+              slots.push({
+                guideId,
+                guideName: `${guide.firstName || ''} ${guide.lastName || ''}`.trim() || 'Unknown Guide',
+                tourTypeNames,
+                date: slot.date,
+                startTime: slot.startTime,
+                endTime: slot.endTime,
+                maxSpots: max,
+                sessionCount: session,
+                availableSpots: max - session,
+                slotIndex: index
+              });
+            }
+          }
+        });
+      });
+
+      // Sort by date then time
+      slots.sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        return a.startTime.localeCompare(b.startTime);
+      });
+
+      this.availableSlots = slots;
+    } catch (err) {
+      console.error('Failed to load available slots:', err);
+      this.availableSlots = [];
+    }
+  }
+
+  // ─── Load tour types from Firestore ───────────────────────────────────────
+  private async loadTourTypes() {
+    try {
+      const { getDocs, collection } = await import('firebase/firestore');
+      const snapshot = await getDocs(collection(this.db, 'tourTypes'));
+      this.allTourTypes = snapshot.docs.map(doc => ({
+        id: doc.id,
+        name: doc.data()['name'] || 'Unknown'
+      }));
+    } catch (err) {
+      console.error('Failed to load tour types:', err);
+      this.allTourTypes = [];
+    }
+  }
+
+  // ─── Permission ────────────────────────────────────────────────────────────
+
+  setPermissions() {
+    this.canUpdateSession = this.authService.hasAccess({ table: 'session', action: 'update' });
+    this.canDeleteSession = this.authService.hasAccess({ table: 'session', action: 'delete' });
+  }
+
+  // ─── Filters ───────────────────────────────────────────────────────────────
+
+  applyFilters() {
+    let filtered = [...this.allSession];
+
+    if (this.filterName.trim()) {
+      const term = this.filterName.toLowerCase().trim();
+      filtered = filtered.filter(b =>
+        b.guideName.toLowerCase().includes(term)
+      );
+    }
+
+    if (this.filterDate.trim()) {
+      const selected = new Date(this.filterDate);
+      const selectedStr = selected.toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric'
+      });
+      filtered = filtered.filter(b => {
+        const [month, day, year] = b.tourDate.replace(',', '').split(' ');
+        return `${month} ${parseInt(day)}, ${year}` === selectedStr;
+      });
+    }
+
+    if (this.filterStatus !== 'All') {
+      filtered = filtered.filter(b => b.status === this.filterStatus);
+    }
+
+    this.filteredSession = filtered;
+    this.totalItems       = filtered.length;
+    this.currentPage      = 1;
+  }
+
+  resetFilters() {
+    this.filterName   = '';
+    this.filterDate   = '';
+    this.filterStatus = 'All';
+    this.applyFilters();
+  }
+
+  // ─── Modal: view tourist info (unchanged) ────────────────────────────────
+
+  viewTouristInfo(session: Session) {
+    const full = this.allSession.find(b => b.id === session.id);
+    this.selectedTourist = {
+      name:        session.touristName,
+      email:       session.email,
+      destination: session.destination,
+      tourDate:    session.tourDate,
+      guideName:   session.guideName,
+      tourists:    session.tourists,
+      touristList: full?.touristList?.length
+        ? full.touristList
+        : [{ name: session.touristName, email: session.email }]
+    };
+    this.showTouristModal = true;
+  }
+
+  closeModal() {
+    this.showTouristModal = false;
+    this.selectedTourist  = null;
+  }
+
+  // ─── Cancel session (unchanged) ───────────────────────────────────────────
+
+  async cancelSession(sessionId: string) {
+    if (!this.canUpdateSession) return;
+    if (!confirm('Are you sure you want to cancel this session?')) return;
+
+    this.isLoading = true;
+    try {
+      await this.firebaseService.updateData(
+        `${this.COLLECTION}/${sessionId}`,
+        { status: 'Cancelled' }
+      );
+      // The real-time listener will automatically refresh allSession & filteredSession
+    } catch (err) {
+      console.error('Failed to cancel session:', err);
+      alert('Could not cancel the session. Please try again.');
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  // ─── NEW: Slot session modal ──────────────────────────────────────────────
+
+  openSlotSessionModal(slot: AvailableSlot) {
+    this.selectedSlot = slot;
+    this.slotSessionForm = { touristName: '', touristEmail: '' };
+    this.showSlotSessionModal = true;
+  }
+
+  closeSlotSessionModal() {
+    this.showSlotSessionModal = false;
+    this.selectedSlot = null;
+  }
+
+  /**
+   * Session a tourist into the selected slot using a Firestore transaction.
+   * Updates the slot's sessionCount and creates a session document.
+   */
+  async sessionSlot() {
+    if (!this.selectedSlot) return;
+    if (!this.slotSessionForm.touristName.trim()) {
+      alert('Please enter tourist name.');
+      return;
+    }
+
+    const { guideId, slotIndex, guideName, tourTypeNames, date } = this.selectedSlot;
+
+    this.isLoading = true;
+    try {
+      // Early auth check to avoid Firestore transaction permission errors
+      try {
+        const auth = getAuth();
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+          this.isLoading = false;
+          alert('You are not signed in. Please log in to create a session.');
+          return;
+        }
+
+        // Check if caller is admin; if not, disallow (server rules also enforce this)
+        try {
+          const adminSnap = await getDoc(doc(this.db, 'admins', currentUser.uid));
+          const role = adminSnap.exists() ? (adminSnap.data() as any).role : null;
+          const isAdmin = role === 'admin' || role === 'super-admin';
+          if (!isAdmin) {
+            this.isLoading = false;
+            alert('You do not have permission to create sessions for slots. Contact a super-admin.');
+            return;
+          }
+        } catch (e) {
+          console.warn('Admin lookup failed (non-fatal):', e);
+        }
+      } catch (e) {
+        console.warn('Auth check failed (non-fatal):', e);
+      }
+
+      const guideRef = doc(this.db, 'tourGuides', guideId);
+
+      // Pre-generate session doc ref so both writes can occur inside the transaction.
+      const sessionRef = doc(collection(this.db, this.COLLECTION));
+
+      await runTransaction(this.db, async (transaction) => {
+        const snap = await transaction.get(guideRef);
+        if (!snap.exists()) throw new Error('Guide not found');
+
+        const data = snap.data();
+        const slots = data['availabilitySlots'];
+        if (!slots || slotIndex >= slots.length) throw new Error('Slot not found');
+
+        const slot = slots[slotIndex];
+        const session = slot.sessionCount || 0;
+        const max = slot.maxSpots || 10;
+        if (session >= max) throw new Error('Slot is full');
+
+        // Update slot and joinedUserIds with the new session id
+        slot.sessionCount = session + 1;
+        slot.joinedUserIds = Array.isArray(slot.joinedUserIds) ? slot.joinedUserIds : [];
+        slot.joinedUserIds.push(sessionRef.id);
+        slots[slotIndex] = slot;
+
+        transaction.update(guideRef, { availabilitySlots: slots });
+
+        // Create session document inside the transaction so both writes are atomic
+        transaction.set(sessionRef, {
+          touristName: this.slotSessionForm.touristName.trim(),
+          email: this.slotSessionForm.touristEmail.trim() || '',
+          guideName,
+          guideId,
+          tourDate: date,
+          tourists: [{
+            uid: sessionRef.id,
+            name: this.slotSessionForm.touristName.trim(),
+            email: this.slotSessionForm.touristEmail.trim() || '',
+            joinedAt: new Date().toISOString(),
+          }],
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        });
+      });
+
+      alert('Session created successfully!');
+      this.closeSlotSessionModal();
+
+      // Refresh both session and available slots
+      this.loadSession();
+      this.loadAvailableSlots();
+
+    } catch (err: any) {
+      console.error('Error session slot:', err);
+      alert(err.message || 'Failed to session slot. Please try again.');
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  // ─── Pagination ────────────────────────────────────────────────────────────
+
+  get totalPages(): number {
+    return Math.ceil(this.totalItems / this.itemsPerPage);
+  }
+
+  get paginatedSession(): Session[] {
+    const start = (this.currentPage - 1) * this.itemsPerPage;
+    return this.filteredSession.slice(start, start + this.itemsPerPage);
+  }
+
+  changePage(page: number) { this.currentPage = page; }
+
+  get tourGuideStats(): StatItem[] {
+    return [
+      { label: 'On-going', value: this.getTotalOngoing() },
+      { label: 'Completed', value: this.getTotalCompleted() }
+    ];
+  }
+
+  onFilterNameChange(value: string): void {
+    this.filterName = value;
+    this.applyFilters();
+  }
+
+  onFilterStatusChange(value: string): void {
+    this.filterStatus = value;
+    this.applyFilters();
+  }
+
+  // ─── Stats ─────────────────────────────────────────────────────────────────
+
+  getTotalOngoing():   number { return this.filteredSession.filter(b => b.status === 'On-going').length; }
+  getTotalCompleted(): number { return this.filteredSession.filter(b => b.status === 'Completed').length; }
+  getTotalCancelled(): number { return this.filteredSession.filter(b => b.status === 'Cancelled').length; }
+
+  // ─── Navigation ────────────────────────────────────────────────────────────
+
+  // ─── NEW: Mobile sidebar toggle ────────────────────────────────────────────
+
+  logout() { this.authService.logout(); }
+}

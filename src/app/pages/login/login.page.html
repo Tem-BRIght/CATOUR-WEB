@@ -1,0 +1,160 @@
+<ion-content fullscreen>
+  <div class="container">
+
+    <!-- LOGIN CARD -->
+    <div class="login-card">
+      <h2 class="title">CATOUR</h2>
+      <p class="subtitle">Pasig City Tourism Management System</p>
+
+      <!-- Login error -->
+      <div class="login-error" *ngIf="loginError">
+        {{ loginError }}
+      </div>
+
+      <ion-item lines="none">
+        <ion-label position="stacked">Email Address</ion-label>
+        <ion-input
+          type="email"
+          placeholder="Youremail@catour.com"
+          [(ngModel)]="email"
+          name="email">
+        </ion-input>
+      </ion-item>
+
+      <ion-item lines="none">
+        <ion-label position="stacked">Password</ion-label>
+        <ion-input
+          type="password"
+          placeholder="••••••••"
+          [(ngModel)]="password"
+          name="password">
+        </ion-input>
+      </ion-item>
+
+      <div class="options">
+        <div class="remember">
+          <ion-checkbox [(ngModel)]="rememberMe" name="rememberMe"></ion-checkbox>
+          <span>Remember me</span>
+        </div>
+        <a class="forgot" (click)="forgotPassword()">Forgot password?</a>
+      </div>
+
+      <ion-button expand="block" class="login-btn" (click)="login()" [disabled]="isLoading">
+        {{ isLoading ? 'Logging in...' : 'Login' }}
+      </ion-button>
+
+      <div class="create-account-row">
+        <span>Need an admin account?</span>
+        <a class="create-link" (click)="openCreateModal()">Request Access</a>
+      </div>
+
+      <p class="secured">Secured by Pasig City Government</p>
+    </div>
+
+    <!-- BRANDING -->
+    <div class="branding">
+      <img src="../../../assets/Pasig Logo.png" alt="Pasig City Logo">
+    </div>
+
+  </div>
+
+  <!-- CREATE ACCOUNT MODAL OVERLAY -->
+  <div class="modal-overlay" *ngIf="showCreateModal" (click)="closeCreateModal()"></div>
+
+  <div class="modal-card" *ngIf="showCreateModal">
+
+    <!-- ── SUCCESS STATE (after account created) ───────────────────────── -->
+    <ng-container *ngIf="createSuccess; else createForm">
+      <div class="modal-header">
+        <h3>Request Submitted</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeCreateModal()"></button>
+      </div>
+      <div class="pending-success">
+        <p class="pending-title">Awaiting Approval</p>
+        <p class="pending-desc">
+          Your admin account request has been submitted. An existing admin must
+          <strong>approve</strong> your request before you can log in.
+        </p>
+        <p class="pending-desc">
+          Once approved, return to this page and log in with your credentials.
+        </p>
+        <button class="btn-close-success" (click)="closeCreateModal()">Got it</button>
+      </div>
+    </ng-container>
+
+    <!-- ── CREATE FORM ──────────────────────────────────────────────────── -->
+    <ng-template #createForm>
+      <div class="modal-header">
+        <h3>Request Admin Account</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeCreateModal()"></button>
+      </div>
+
+      <p class="modal-subtitle">
+        Your request will be reviewed by an existing admin before activation.
+      </p>
+
+      <div class="name-row">
+        <ion-item lines="none">
+          <ion-label position="stacked">First Name</ion-label>
+          <ion-input
+            type="text"
+            placeholder="Juan"
+            [(ngModel)]="newFirstName"
+            name="newFirstName">
+          </ion-input>
+        </ion-item>
+
+        <ion-item lines="none">
+          <ion-label position="stacked">Surname</ion-label>
+          <ion-input
+            type="text"
+            placeholder="dela Cruz"
+            [(ngModel)]="newSurname"
+            name="newSurname">
+          </ion-input>
+        </ion-item>
+      </div>
+
+      <ion-item lines="none">
+        <ion-label position="stacked">Email Address</ion-label>
+        <ion-input
+          type="email"
+          placeholder="admin@catour.com"
+          [(ngModel)]="newEmail"
+          name="newEmail">
+        </ion-input>
+      </ion-item>
+
+      <ion-item lines="none">
+        <ion-label position="stacked">Password</ion-label>
+        <ion-input
+          type="password"
+          placeholder="Min. 6 characters"
+          [(ngModel)]="newPassword"
+          name="newPassword">
+        </ion-input>
+      </ion-item>
+
+      <ion-item lines="none">
+        <ion-label position="stacked">Confirm Password</ion-label>
+        <ion-input
+          type="password"
+          placeholder="••••••••"
+          [(ngModel)]="confirmPassword"
+          name="confirmPassword">
+        </ion-input>
+      </ion-item>
+
+      <div class="modal-actions">
+        <ion-button fill="outline" class="cancel-btn" (click)="closeCreateModal()">
+          Cancel
+        </ion-button>
+        <ion-button expand="block" class="create-btn" (click)="createAccount()" [disabled]="isCreating">
+          {{ isCreating ? 'Submitting...' : 'Submit Request' }}
+        </ion-button>
+      </div>
+    </ng-template>
+
+  </div>
+
+</ion-content>

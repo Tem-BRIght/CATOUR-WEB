@@ -1,0 +1,1165 @@
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../services/auth.service';
+import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  getDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  setDoc,
+  query,
+  where,
+  Firestore,
+} from 'firebase/firestore';
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+} from 'firebase/auth';
+import { Loader } from '@googlemaps/js-api-loader';
+import { environment } from '../../../environments/environment';
+import { normalizeTourTypeIds } from '../../utils/tour-type-utils';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Secondary Firebase app – for guide account creation
+// ─────────────────────────────────────────────────────────────────────────────
+const SECONDARY_APP_NAME = 'secondary-for-guide-creation';
+
+function getSecondaryAuth() {
+  let secondaryApp;
+  try {
+    secondaryApp = getApp(SECONDARY_APP_NAME);
+  } catch {
+    secondaryApp = initializeApp(environment.firebase, SECONDARY_APP_NAME);
+  }
+  return getAuth(secondaryApp);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Interfaces
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface TourGuide {
+  id:                 string;
+  lastName:           string;
+  firstName:          string;
+  email:              string;
+  phone:              string;
+  age:                number | string;
+  gender:             string;
+  nationality:        string;
+  region:             string;
+  city:               string;
+  district:           string;
+  barangay:           string;
+  assignedDestId:     string;
+  assignedDestName:   string;
+  availabilityStatus: string;
+  photoUrl:           string;
+  status:             'active' | 'inactive';
+  mustChangePassword: boolean;
+  createdAt:          string;
+  tourTypeIds?:         string[];
+  assignedDestinationIds?: string[];
+  // NEW: availabilitySlots will store the enhanced slot objects
+  availabilitySlots?: any[];
+}
+
+interface Destination { id: string; name: string; }
+interface ScannedTourist { id: string; name: string; email: string; }
+
+function buildTempPassword(lastName: string, age: string | number): string {
+  const namePart = (lastName || 'Guide').replace(/\s+/g, '');
+  const agePart  = String(age || '00');
+  const raw      = `${namePart}${agePart}`;
+  return raw.length >= 6 ? raw : raw.padEnd(6, '0');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Component
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Component({
+  selector:    'app-tour-guide-management',
+  templateUrl: './tour-guide-management.page.html',
+  styleUrls:   ['./tour-guide-management.page.scss'],
+  standalone:  true,
+  imports:     [CommonModule, FormsModule, AdminLayoutComponent, FilterBarComponent, RouterLink],
+})
+export class TourGuideManagementPage implements OnInit {
+
+  isSuperAdmin = false;
+  canCreate    = true;
+  canUpdate    = true;
+  canDelete    = true;
+
+  guides:          TourGuide[]   = [];
+  filteredGuides:  TourGuide[]   = [];
+  allDestinations: Destination[] = [];
+  searchTerm: string = '';
+
+  // UI flags
+  isLoading         = false;
+  isFetching        = false;
+  showGuideModal    = false;
+  showAssignModal   = false;
+  showScheduleModal = false;
+  selectedGuide:    TourGuide | null = null;
+  errorMessage      = '';
+
+
+  // ── Add / Edit guide form ──────────────────────────────────────────────────
+  guideForm = {
+    id:                 '',
+    lastName:           '',
+    firstName:          '',
+    get name(): string { return `${this.firstName} ${this.lastName}`.trim(); },
+    age:                '' as string | number,
+    gender:             '',
+    email:              '',
+    phone:              '',
+    verifiedEmail:      false,
+    nationality:        '',
+    region:             '',
+    city:               '',
+    district:           '',
+    barangay:           '',
+    assignedDestId:     '',
+    availabilityStatus: 'Available',
+    photoUrl:           '',
+    status:             'active' as 'active' | 'inactive',
+    tempPassword:       '',
+    role:               'tourGuide',
+  };
+  isEditing         = false;
+  showTempPassword  = false;
+
+  // ── Assign-destinations state ──────────────────────────────────────────────
+  assignedDestinationIds: string[]               = [];
+  pendingDestinationIds:  string[]               = [];
+  assignDocMap:           Record<string, string> = {};
+
+  // ── Tour types ──
+  allTourTypes: { id: string; name: string; destinations: string[] }[] = [];
+  // Only a single tour type is allowed now; we keep an array for
+  // backward-compat but enforce length <= 1.
+  selectedTourTypeIds: string[] = [];
+  selectedDestinationIds: string[] = [];
+
+  readonly todayStr = new Date().toISOString().slice(0, 10);
+
+  // ── Availability slots (NEW: includes maxSpots) ──────────────────────────
+  newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+  availabilitySlots: { date: string; startTime: string; endTime: string; duration: string; maxSpots: number }[] = [];
+
+  locationSearchQuery = '';
+  locationPredictions: { description: string; placeId: string }[] = [];
+  locationSearching = false;
+  private locationSearchTimer: number | null = null;
+  private googleMapsPlacesLoaded = false;
+
+  private calcDuration(start: string, end: string): string {
+    if (!start || !end) return '';
+    const [sh, sm] = start.split(':').map(Number);
+    const [eh, em] = end.split(':').map(Number);
+    const total = (eh * 60 + em) - (sh * 60 + sm);
+    if (total <= 0) return '';
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    const parts: string[] = [];
+    if (h) parts.push(`${h} hr${h > 1 ? 's' : ''}`);
+    if (m) parts.push(`${m} min${m > 1 ? 's' : ''}`);
+    return parts.join(' ');
+  }
+
+  private timeToMinutes(value: string): number {
+    if (!value) return -1;
+    const [h, m] = value.split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return -1;
+    return h * 60 + m;
+  }
+
+  addAvailabilitySlot() {
+    const { date, startTime, endTime, maxSpots } = this.newSlot;
+    if (!date)      { alert('Please select a date.');       return; }
+    if (!startTime) { alert('Please select a start time.'); return; }
+    if (!endTime)   { alert('Please select an end time.');  return; }
+    if (!maxSpots || maxSpots < 1) { alert('Please set a maximum capacity (at least 1).'); return; }
+
+    const duration = this.calcDuration(startTime, endTime);
+    if (!duration)  { alert('End time must be after start time.'); return; }
+
+    const newStartMinutes = this.timeToMinutes(startTime);
+    const newEndMinutes = this.timeToMinutes(endTime);
+    const conflict = this.availabilitySlots.find((slot) => {
+      if (slot.date !== date) return false;
+      const existingStart = this.timeToMinutes(slot.startTime);
+      const existingEnd = this.timeToMinutes(slot.endTime);
+      if (existingStart < 0 || existingEnd < 0) return false;
+
+      const overlaps = newStartMinutes < existingEnd && newEndMinutes > existingStart;
+      return overlaps;
+    });
+
+    if (conflict) {
+      alert(`This time slot overlaps with an existing slot on the same date: ${conflict.startTime} - ${conflict.endTime}. Please choose a different time.`);
+      return;
+    }
+
+    const exists = this.availabilitySlots.some(
+      s => s.date === date && s.startTime === startTime && s.endTime === endTime
+    );
+    if (exists) { alert('This slot is already in the list.'); return; }
+
+    this.availabilitySlots.push({ date, startTime, endTime, duration, maxSpots });
+    this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+  }
+
+  removeAvailabilitySlot(index: number) {
+    this.availabilitySlots.splice(index, 1);
+  }
+
+  private loadGoogleMapsPlaces(): Promise<void> {
+    if (this.googleMapsPlacesLoaded) {
+      return Promise.resolve();
+    }
+
+    const loader = new Loader({
+      apiKey: environment.googleMapsApiKey,
+      version: 'weekly',
+      libraries: ['places'],
+    });
+
+    return loader.load()
+      .then(() => { this.googleMapsPlacesLoaded = true; })
+      .catch(err => {
+        console.error('Google Maps Places failed to load:', err);
+        throw err;
+      });
+  }
+
+  searchLocationDelayed(value: string) {
+    this.locationSearchQuery = value;
+    if (this.locationSearchTimer) {
+      window.clearTimeout(this.locationSearchTimer);
+    }
+
+    if (!value || !value.trim()) {
+      this.locationPredictions = [];
+      this.locationSearching = false;
+      return;
+    }
+
+    this.locationSearchTimer = window.setTimeout(() => {
+      this.searchLocation(value.trim());
+    }, 250);
+  }
+
+  private async searchLocation(query: string) {
+    this.locationSearching = true;
+    this.locationPredictions = [];
+
+    try {
+      await this.loadGoogleMapsPlaces();
+      const service = new (window as any).google.maps.places.AutocompleteService();
+      service.getPlacePredictions(
+        { input: query, componentRestrictions: { country: 'ph' } },
+        (predictions: any[], status: string) => {
+          this.locationSearching = false;
+          if (status !== (window as any).google.maps.places.PlacesServiceStatus.OK || !predictions) {
+            return;
+          }
+          this.locationPredictions = predictions.map(prediction => ({
+            description: prediction.description,
+            placeId: prediction.place_id,
+          }));
+        }
+      );
+    } catch (err) {
+      console.error('Location search failed:', err);
+      this.locationSearching = false;
+    }
+  }
+
+  selectLocationPrediction(prediction: { description: string; placeId: string }) {
+    this.locationSearchQuery = prediction.description;
+    this.locationPredictions = [];
+    this.fetchLocationDetails(prediction.placeId);
+  }
+
+  private fetchLocationDetails(placeId: string) {
+    if (!placeId) return;
+    this.loadGoogleMapsPlaces()
+      .then(() => {
+        const service = new (window as any).google.maps.places.PlacesService(document.createElement('div'));
+        service.getDetails(
+          { placeId, fields: ['address_components', 'formatted_address'] },
+          (place: any, status: string) => {
+            if (status !== (window as any).google.maps.places.PlacesServiceStatus.OK || !place) {
+              return;
+            }
+            this.applyPlaceDetails(place);
+          }
+        );
+      })
+      .catch(err => console.error('Place details failed:', err));
+  }
+
+  private applyPlaceDetails(place: any) {
+    const comps: any[] = place.address_components || [];
+    const region = this.getAddressComponent(comps, 'administrative_area_level_1');
+    const city = this.getAddressComponent(comps, 'locality')
+      || this.getAddressComponent(comps, 'administrative_area_level_2')
+      || this.getAddressComponent(comps, 'postal_town');
+    const barangay = this.getAddressComponent(comps, 'sublocality_level_1')
+      || this.getAddressComponent(comps, 'sublocality')
+      || this.getAddressComponent(comps, 'neighborhood');
+
+    if (region) { this.guideForm.region = region; }
+    if (city) { this.guideForm.city = city; }
+    if (barangay) { this.guideForm.barangay = barangay; }
+  }
+
+  private getAddressComponent(components: any[], type: string): string {
+    const item = components.find(c => c.types?.includes(type));
+    return item?.long_name || '';
+  }
+
+  // ── Schedule-tour state ────────────────────────────────────────────────────
+  guideDestinations: Destination[]   = [];
+  scannedTourists:   ScannedTourist[] = [];
+  scheduleForm = {
+    destinationId:      '',
+    tourDate:           '',
+    selectedTouristIds: [] as string[],
+  };
+
+  private db: Firestore;
+  private readonly GUIDES_COLL           = 'tourGuides';
+  private readonly USERS_COLL            = 'users';
+  private readonly DEST_COLL             = 'destinations';
+  private readonly GUIDE_DEST_COLL       = 'guideDestinations';
+  private readonly SCANNED_TOURISTS_COLL = 'scannedTourists';
+  private readonly SESSIONS_COLL         = 'sessions';
+
+  constructor(public authService: AuthService) {
+    const app = getApps().find(a => a.name === '[DEFAULT]')
+      ?? initializeApp(environment.firebase);
+    this.db = getFirestore(app);
+  }
+
+  async ngOnInit() {
+    this.setPermissions();
+    await Promise.all([this.loadGuides(), this.loadAllDestinations(), this.loadTourTypes()]);
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  private formatDate(date: Date): string {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  private parseDate(value: any): string {
+    if (!value) return '';
+    if (typeof value?.toDate === 'function') return this.formatDate(value.toDate());
+    if (typeof value === 'string' && value.includes('T')) {
+      const d = new Date(value);
+      return isNaN(d.getTime()) ? value : this.formatDate(d);
+    }
+    return typeof value === 'string' ? value : '';
+  }
+
+  private formatTourDate(dateString: string): string {
+    const d = new Date(dateString);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  private formatTourDateForSession(dateStr: string): string {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  fullName(guide: TourGuide): string {
+    return `${guide.firstName} ${guide.lastName}`.trim() || '—';
+  }
+
+  applyFilters(): void {
+    const term = this.searchTerm.trim().toLowerCase();
+    if (!term) {
+      this.filteredGuides = [...this.guides];
+      return;
+    }
+
+    this.filteredGuides = this.guides.filter((guide) =>
+      this.fullName(guide).toLowerCase().includes(term)
+    );
+  }
+
+  resetFilters(): void {
+    this.searchTerm = '';
+    this.applyFilters();
+  }
+
+  getTourTypeName(id: string): string {
+    return this.allTourTypes.find(t => t.id === id)?.name || id;
+  }
+
+  // ── Permissions ────────────────────────────────────────────────────────────
+
+  setPermissions() {
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.canCreate    = this.authService.hasAccess({ table: 'tourGuides', action: 'create' });
+    this.canUpdate    = this.authService.hasAccess({ table: 'tourGuides', action: 'update' });
+    this.canDelete    = this.authService.hasAccess({ table: 'tourGuides', action: 'delete' });
+  }
+
+  // ── Data loaders ───────────────────────────────────────────────────────────
+
+  async loadGuides() {
+    this.isFetching   = true;
+    this.errorMessage = '';
+    try {
+      const snapshot = await getDocs(collection(this.db, this.GUIDES_COLL));
+      this.guides = snapshot.docs.map(d => {
+        const data = d.data();
+        return {
+          id:                 d.id,
+          lastName:           data['lastName']           || '',
+          firstName:          data['firstName']          || '',
+          email:              data['email']              || '',
+          phone:              data['phone']              || '',
+          age:                data['age']                || '',
+          gender:             data['gender']             || '',
+          nationality:        data['nationality']        || '',
+          region:             data['region']             || '',
+          city:               data['city']               || '',
+          district:           data['district']           || '',
+          barangay:           data['barangay']           || '',
+          assignedDestId:     data['assignedDestId']     || '',
+          assignedDestName:   data['assignedDestName']   || '',
+          availabilityStatus: data['availabilityStatus'] || 'Available',
+          photoUrl:           data['photoUrl']           || '',
+          status:             data['status'] === 'inactive' ? 'inactive' : 'active',
+          mustChangePassword: data['mustChangePassword'] ?? true,
+          createdAt:          this.parseDate(data['createdAt']),
+          tourTypeIds:        normalizeTourTypeIds(data['tourTypeIds']),
+          assignedDestinationIds: normalizeTourTypeIds(data['assignedDestinationIds']),
+          availabilitySlots:  data['availabilitySlots'] || [],
+        } as TourGuide;
+      });
+      this.applyFilters();
+    } catch (err) {
+      console.error('Error loading guides:', err);
+      this.errorMessage = 'Failed to load tour guides.';
+    } finally {
+      this.isFetching = false;
+    }
+  }
+
+  async loadAllDestinations() {
+    try {
+      const snapshot = await getDocs(collection(this.db, this.DEST_COLL));
+      this.allDestinations = snapshot.docs.map(d => ({
+        id:   d.id,
+        name: d.data()['title'] || d.data()['name'] || 'Unnamed',
+      }));
+    } catch (err) {
+      console.error('Error loading destinations:', err);
+    }
+  }
+
+  async loadTourTypes() {
+    try {
+      const snapshot = await getDocs(collection(this.db, 'tourTypes'));
+      // id must be applied AFTER the spread — otherwise a stray `id` field
+      // inside a tourTypes document's own data silently overwrites the
+      // real, unique Firestore doc id, which makes 2+ tour types resolve
+      // to the same id and their checkboxes toggle together in the Assign
+      // modal below.
+      this.allTourTypes = snapshot.docs.map(doc => ({
+        ...doc.data() as any,
+        id: doc.id
+      }));
+    } catch (err) {
+      console.error('Error loading tour types:', err);
+      this.allTourTypes = [];
+    }
+  }
+
+  async loadGuideDestinations(guideId: string): Promise<void> {
+    try {
+      const q        = query(collection(this.db, this.GUIDE_DEST_COLL), where('guideId', '==', guideId));
+      const snapshot = await getDocs(q);
+      this.guideDestinations = snapshot.docs.map(d => ({
+        id:   d.data()['destinationId'] || d.id,
+        name: d.data()['destinationName'] || d.data()['name'] || 'Unnamed',
+      }));
+    } catch (err) {
+      console.error('Error loading guide destinations:', err);
+      this.guideDestinations = [];
+    }
+  }
+
+  async loadScannedTourists(guideId: string): Promise<void> {
+    try {
+      const q        = query(collection(this.db, this.SCANNED_TOURISTS_COLL), where('guideId', '==', guideId));
+      const snapshot = await getDocs(q);
+      this.scannedTourists = snapshot.docs.map(d => ({
+        id:    d.data()['touristId'] || d.id,
+        name:  d.data()['name']      || '',
+        email: d.data()['email']     || '',
+      }));
+    } catch (err) {
+      console.error('Error loading scanned tourists:', err);
+      this.scannedTourists = [];
+    }
+  }
+
+  // ── Photo upload ───────────────────────────────────────────────────────────
+
+  onPhotoSelected(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      this.errorMessage = 'Only image files are accepted.';
+      return;
+    }
+
+    const img       = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      const MAX = 500;
+      let { width, height } = img;
+      if (width > height) {
+        if (width > MAX) { height = Math.round((height * MAX) / width); width = MAX; }
+      } else {
+        if (height > MAX) { width = Math.round((width * MAX) / height); height = MAX; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width  = width;
+      canvas.height = height;
+      canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(objectUrl);
+      this.guideForm.photoUrl = canvas.toDataURL('image/jpeg', 0.8);
+    };
+
+    img.onerror = () => { URL.revokeObjectURL(objectUrl); this.errorMessage = 'Failed to load image.'; };
+    img.src = objectUrl;
+  }
+
+  onPhotoDrop(event: DragEvent) {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    this.onPhotoSelected({ target: { files: [file] } } as any);
+  }
+
+  onDragOver(event: DragEvent) { event.preventDefault(); }
+
+  refreshTempPassword() {
+    if (!this.isEditing) {
+      this.guideForm.tempPassword = buildTempPassword(
+        this.guideForm.lastName,
+        this.guideForm.age,
+      );
+    }
+  }
+
+  // ── Guide CRUD (unchanged) ──────────────────────────────────────────────
+
+  openAddGuideModal() {
+    this.isEditing         = false;
+    this.showTempPassword  = false;
+    this.errorMessage      = '';
+    this.guideForm.id                 = '';
+    this.guideForm.lastName           = '';
+    this.guideForm.firstName          = '';
+    this.guideForm.age                = '';
+    this.guideForm.gender             = '';
+    this.guideForm.email              = '';
+    this.guideForm.phone              = '';
+    this.guideForm.verifiedEmail      = false;
+    this.guideForm.nationality        = '';
+    this.guideForm.region             = '';
+    this.guideForm.city               = '';
+    this.guideForm.district           = '';
+    this.guideForm.barangay           = '';
+    this.guideForm.assignedDestId     = '';
+    this.guideForm.availabilityStatus = 'Available';
+    this.guideForm.photoUrl           = '';
+    this.guideForm.status             = 'active';
+    this.guideForm.tempPassword       = '';
+    this.guideForm.role               = 'tourGuide';
+    this.showGuideModal = true;
+  }
+
+  openEditGuideModal(guide: TourGuide) {
+    this.isEditing        = true;
+    this.showTempPassword = false;
+    this.errorMessage     = '';
+    this.guideForm.id                 = guide.id;
+    this.guideForm.lastName           = guide.lastName;
+    this.guideForm.firstName          = guide.firstName;
+    this.guideForm.age                = guide.age;
+    this.guideForm.gender             = guide.gender;
+    this.guideForm.email              = guide.email;
+    this.guideForm.phone              = guide.phone;
+    this.guideForm.verifiedEmail      = false;
+    this.guideForm.nationality        = guide.nationality;
+    this.guideForm.region             = guide.region;
+    this.guideForm.city               = guide.city;
+    this.guideForm.district           = guide.district;
+    this.guideForm.barangay           = guide.barangay;
+    this.guideForm.assignedDestId     = guide.assignedDestId;
+    this.guideForm.availabilityStatus = guide.availabilityStatus;
+    this.guideForm.photoUrl           = guide.photoUrl;
+    this.guideForm.status             = guide.status;
+    this.guideForm.tempPassword       = '';
+    this.showGuideModal = true;
+  }
+
+  async saveGuide() {
+    if (!this.guideForm.lastName.trim() && !this.guideForm.firstName.trim()) {
+      this.errorMessage = 'Name is required.';
+      return;
+    }
+    if (!this.guideForm.lastName.trim() || !this.guideForm.firstName.trim()) {
+      this.errorMessage = 'First name and last name are required.';
+      return;
+    }
+    if (!this.isEditing) {
+      if (!this.guideForm.email.trim()) {
+        this.errorMessage = 'Email is required to create a login account.';
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.guideForm.email.trim())) {
+        this.errorMessage = 'Please enter a valid email address.';
+        return;
+      }
+      if (!this.guideForm.age) {
+        this.errorMessage = 'Age is required (it is used to generate the temporary password).';
+        return;
+      }
+      this.guideForm.tempPassword = buildTempPassword(this.guideForm.lastName, this.guideForm.age);
+      if (this.guideForm.tempPassword.length < 6) {
+        this.errorMessage = 'Could not build a valid temporary password — please fill in Last Name and Age.';
+        return;
+      }
+    }
+
+    this.isLoading    = true;
+    this.errorMessage = '';
+
+    try {
+      const assignedDest = this.allDestinations.find(d => d.id === this.guideForm.assignedDestId);
+      const assignedDestName = assignedDest?.name || '';
+
+      if (this.isEditing) {
+        const updatePayload: Record<string, any> = {
+          lastName:           this.guideForm.lastName.trim(),
+          firstName:          this.guideForm.firstName.trim(),
+          age:                this.guideForm.age,
+          gender:             this.guideForm.gender,
+          phone:              this.guideForm.phone,
+          nationality:        this.guideForm.nationality,
+          region:             this.guideForm.region,
+          city:               this.guideForm.city,
+          district:           this.guideForm.district,
+          barangay:           this.guideForm.barangay,
+          assignedDestId:     this.guideForm.assignedDestId,
+          assignedDestName,
+          availabilityStatus: this.guideForm.availabilityStatus,
+          status:             this.guideForm.status,
+          updatedAt:          new Date().toISOString(),
+        };
+        if (this.guideForm.photoUrl) {
+          updatePayload['photoUrl'] = this.guideForm.photoUrl;
+        }
+
+        await updateDoc(doc(this.db, this.GUIDES_COLL, this.guideForm.id), updatePayload);
+        await updateDoc(doc(this.db, this.USERS_COLL, this.guideForm.id), {
+          'name.firstname': this.guideForm.firstName.trim(),
+          'name.surname':   this.guideForm.lastName.trim(),
+          age:              this.guideForm.age,
+          gender:           this.guideForm.gender,
+          contactNumber:    this.guideForm.phone,
+          nationality:      this.guideForm.nationality,
+          address: {
+            region:   this.guideForm.region,
+            city:     this.guideForm.city,
+            district: this.guideForm.district,
+            brgy:     this.guideForm.barangay,
+          },
+          assignedDestId:     this.guideForm.assignedDestId,
+          assignedDestName,
+          availabilityStatus: this.guideForm.availabilityStatus,
+          status:             this.guideForm.status,
+          ...(this.guideForm.photoUrl ? { img: this.guideForm.photoUrl } : {}),
+          updatedAt: new Date().toISOString(),
+        }).catch(() => { /* non-fatal */ });
+
+        const idx = this.guides.findIndex(g => g.id === this.guideForm.id);
+        if (idx !== -1) {
+          this.guides[idx] = {
+            ...this.guides[idx],
+            ...updatePayload,
+            assignedDestName,
+          } as TourGuide;
+        }
+
+      } else {
+        const secondaryAuth = getSecondaryAuth();
+        let uid: string;
+
+        try {
+          const credential = await createUserWithEmailAndPassword(
+            secondaryAuth,
+            this.guideForm.email.trim(),
+            this.guideForm.tempPassword,
+          );
+          uid = credential.user.uid;
+          await secondaryAuth.signOut();
+        } catch (authErr: any) {
+          switch (authErr.code) {
+            case 'auth/email-already-in-use':
+              this.errorMessage = 'An account with this email already exists.';
+              break;
+            case 'auth/invalid-email':
+              this.errorMessage = 'The email address is not valid.';
+              break;
+            default:
+              this.errorMessage = `Could not create login account: ${authErr.message}`;
+          }
+          this.isLoading = false;
+          return;
+        }
+
+        const now = new Date().toISOString();
+
+        await setDoc(doc(this.db, this.GUIDES_COLL, uid), {
+          lastName:           this.guideForm.lastName.trim(),
+          firstName:          this.guideForm.firstName.trim(),
+          email:              this.guideForm.email.trim(),
+          phone:              this.guideForm.phone,
+          age:                this.guideForm.age,
+          gender:             this.guideForm.gender,
+          nationality:        this.guideForm.nationality,
+          region:             this.guideForm.region,
+          city:               this.guideForm.city,
+          district:           this.guideForm.district,
+          barangay:           this.guideForm.barangay,
+          assignedDestId:     this.guideForm.assignedDestId,
+          assignedDestName,
+          availabilityStatus: this.guideForm.availabilityStatus,
+          photoUrl:           this.guideForm.photoUrl || null,
+          status:             this.guideForm.status,
+          mustChangePassword: true,
+          createdAt:          now,
+        });
+
+        await setDoc(doc(this.db, this.USERS_COLL, uid), {
+          name: {
+            firstname: this.guideForm.firstName.trim(),
+            surname:   this.guideForm.lastName.trim(),
+            suffix:    '',
+          },
+          email:              this.guideForm.email.trim(),
+          contactNumber:      this.guideForm.phone,
+          age:                this.guideForm.age,
+          gender:             this.guideForm.gender,
+          nationality:        this.guideForm.nationality,
+          address: {
+            region:   this.guideForm.region,
+            city:     this.guideForm.city,
+            district: this.guideForm.district,
+            brgy:     this.guideForm.barangay,
+          },
+          assignedDestId:     this.guideForm.assignedDestId,
+          assignedDestName,
+          availabilityStatus: this.guideForm.availabilityStatus,
+          img:                this.guideForm.photoUrl || null,
+          role:               'tourguide',
+          status:             this.guideForm.status,
+          mustChangePassword: true,
+          isGoogleUser:       false,
+          isFullyRegistered:  true,
+          createdAt:          now,
+        });
+
+        this.guides.unshift({
+          id:                 uid,
+          lastName:           this.guideForm.lastName.trim(),
+          firstName:          this.guideForm.firstName.trim(),
+          email:              this.guideForm.email.trim(),
+          phone:              this.guideForm.phone,
+          age:                this.guideForm.age,
+          gender:             this.guideForm.gender,
+          nationality:        this.guideForm.nationality,
+          region:             this.guideForm.region,
+          city:               this.guideForm.city,
+          district:           this.guideForm.district,
+          barangay:           this.guideForm.barangay,
+          assignedDestId:     this.guideForm.assignedDestId,
+          assignedDestName,
+          availabilityStatus: this.guideForm.availabilityStatus,
+          photoUrl:           this.guideForm.photoUrl,
+          status:             this.guideForm.status,
+          mustChangePassword: true,
+          createdAt:          this.formatDate(new Date()),
+          tourTypeIds:        [],
+          assignedDestinationIds: [],
+          availabilitySlots:  [],
+        });
+      }
+
+      this.closeGuideModal();
+
+    } catch (err: any) {
+      console.error('Error saving guide:', err);
+      this.errorMessage = 'Failed to save. Please try again.';
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  async deleteGuide(guide: TourGuide) {
+    const name = this.fullName(guide);
+    if (!confirm(
+      `Delete ${name}?\n\n` +
+      `This removes their Firestore profile but does NOT delete their Firebase Auth login.\n` +
+      `Use the Firebase Console to remove the Auth account if needed.`
+    )) return;
+
+    this.isLoading = true;
+    try {
+      await deleteDoc(doc(this.db, this.GUIDES_COLL, guide.id));
+      await updateDoc(doc(this.db, this.USERS_COLL, guide.id), {
+        status:    'inactive',
+        deletedAt: new Date().toISOString(),
+      }).catch(() => { /* non-fatal */ });
+      this.guides = this.guides.filter(g => g.id !== guide.id);
+    } catch (err) {
+      console.error('Error deleting guide:', err);
+      this.errorMessage = 'Failed to delete.';
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  closeGuideModal() {
+    this.showGuideModal = false;
+    this.errorMessage   = '';
+  }
+
+  // ── Assign-Destinations Modal ─────────────────────────────────────────────
+
+  async openAssignModal(guide: TourGuide) {
+    this.selectedGuide = guide;
+    await this.loadAllDestinations();
+    await this.loadTourTypes();
+
+    // Clamp to a single tour type (tolerate older guides that may have many)
+    const normalizedGuideTypeIds = normalizeTourTypeIds(guide.tourTypeIds);
+    this.selectedTourTypeIds = normalizedGuideTypeIds.length > 0
+      ? [normalizedGuideTypeIds[0]]
+      : [];
+
+    if (guide.assignedDestinationIds?.length) {
+      this.selectedDestinationIds = [...guide.assignedDestinationIds];
+    } else if (guide.assignedDestId) {
+      this.selectedDestinationIds = [guide.assignedDestId];
+    } else {
+      this.selectedDestinationIds = [];
+    }
+
+    this.syncDestinationsFromTourTypes();
+
+    // Load existing slots and convert to our format (if they have maxSpots, keep; else default)
+    const savedSlots = guide.availabilitySlots || [];
+    this.availabilitySlots = savedSlots.map((s: any) => ({
+      date: s.date || '',
+      startTime: s.startTime || '',
+      endTime: s.endTime || '',
+      duration: this.calcDuration(s.startTime, s.endTime),
+      maxSpots: s.maxSpots ?? 10,   // default if not present
+    }));
+
+    this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+    this.showAssignModal = true;
+  }
+
+  toggleTourTypeSelection(typeId: string) {
+    // Enforce single selection: selecting a type replaces the previous
+    // selection; clicking the same type will deselect it.
+    if (this.selectedTourTypeIds.includes(typeId)) {
+      this.selectedTourTypeIds = [];
+    } else {
+      this.selectedTourTypeIds = [typeId];
+    }
+    this.syncDestinationsFromTourTypes();
+  }
+
+  toggleDestinationSelection(destId: string) {
+    // Ignore toggles for destinations that are locked by the currently
+    // selected tour type.
+    if (this.isDestinationLocked(destId)) return;
+
+    const idx = this.selectedDestinationIds.indexOf(destId);
+    if (idx === -1) {
+      this.selectedDestinationIds.push(destId);
+    } else {
+      this.selectedDestinationIds.splice(idx, 1);
+    }
+  }
+
+  isDestinationSelected(destId: string): boolean {
+    return this.selectedDestinationIds.includes(destId);
+  }
+
+  private syncDestinationsFromTourTypes() {
+    const fromTypes = new Set<string>();
+    for (const type of this.allTourTypes) {
+      if (this.selectedTourTypeIds.includes(type.id)) {
+        (type.destinations || []).forEach(id => fromTypes.add(id));
+      }
+    }
+
+    if (fromTypes.size === 0) {
+      this.selectedDestinationIds = [];
+      return;
+    }
+
+    const combined = new Set<string>(this.selectedDestinationIds || []);
+    fromTypes.forEach(id => combined.add(id));
+    this.selectedDestinationIds = Array.from(combined);
+  }
+
+  /**
+   * True when a single tour type is selected and this destination is not
+   * part of that type's destinations (thus should be locked/disabled).
+   */
+  isDestinationLocked(destId: string): boolean {
+    if (this.selectedTourTypeIds.length === 0) return false;
+    const typeId = this.selectedTourTypeIds[0];
+    const type = this.allTourTypes.find(t => t.id === typeId);
+    if (!type) return false;
+    return !(type.destinations || []).includes(destId);
+  }
+
+  // ── SAVE ASSIGNMENTS (UPDATED with capacity) ─────────────────────────────
+
+  async saveAssignments() {
+    if (!this.selectedGuide) return;
+    this.isLoading = true;
+
+    // Early auth check to provide clearer errors when Firestore rules would reject the write
+    try {
+      const auth = getAuth();
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        this.isLoading = false;
+        alert('You are not signed in. Please log in to save assignments.');
+        return;
+      }
+
+      // Check admins/{uid} doc to give a clearer permission error to admins-only UI
+      try {
+        const adminDocRef = doc(this.db, 'admins', currentUser.uid);
+        const adminSnap = await getDoc(adminDocRef);
+        const role = adminSnap.exists() ? (adminSnap.data() as any).role : null;
+        const isAdmin = role === 'admin' || role === 'super-admin';
+        if (!isAdmin) {
+          this.isLoading = false;
+          alert('You do not have permission to update assignments. Contact a super-admin.');
+          return;
+        }
+      } catch (e) {
+        console.warn('Admin lookup failed (non-fatal):', e);
+        // Fall through and let the server rules handle final authorization
+      }
+    } catch (e) {
+      console.warn('Auth check failed (non-fatal):', e);
+    }
+
+    try {
+      const guideId = this.selectedGuide.id;
+
+      // Compute final destinations
+      const fromTypes = new Set<string>();
+      for (const type of this.allTourTypes) {
+        if (this.selectedTourTypeIds.includes(type.id)) {
+          (type.destinations || []).forEach(id => fromTypes.add(id));
+        }
+      }
+      const finalDestIds = [...new Set([...this.selectedDestinationIds, ...fromTypes])];
+
+      // Preserve existing occupancy data so saved assignments do not wipe current bookings
+      const slotsWithCapacity = this.availabilitySlots.map(slot => ({
+        date: slot.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        maxSpots: slot.maxSpots ?? 10,
+        sessionCount: typeof (slot as any).sessionCount === 'number' ? (slot as any).sessionCount : 0,
+        joinedUserIds: Array.isArray((slot as any).joinedUserIds) ? [...(slot as any).joinedUserIds] : []
+      }));
+
+      // Update guide document
+      const payload: any = {
+        tourTypeIds: this.selectedTourTypeIds,
+        assignedDestinationIds: finalDestIds,
+        assignedDestId: finalDestIds.length > 0 ? finalDestIds[0] : '',
+        assignedDestName: finalDestIds.length > 0
+          ? this.allDestinations.find(d => d.id === finalDestIds[0])?.name || ''
+          : '',
+        availabilitySlots: slotsWithCapacity,
+      };
+
+      await updateDoc(doc(this.db, this.GUIDES_COLL, guideId), payload);
+
+      // Update guideDestinations sub-collection
+      const q = query(collection(this.db, this.GUIDE_DEST_COLL), where('guideId', '==', guideId));
+      const snapshot = await getDocs(q);
+      const deletePromises = snapshot.docs.map(d => deleteDoc(doc(this.db, this.GUIDE_DEST_COLL, d.id)));
+      await Promise.all(deletePromises);
+
+      const addPromises = finalDestIds.map(destId => {
+        const dest = this.allDestinations.find(d => d.id === destId);
+        return addDoc(collection(this.db, this.GUIDE_DEST_COLL), {
+          guideId,
+          destinationId: destId,
+          destinationName: dest?.name || 'Unnamed',
+          assignedAt: new Date().toISOString(),
+        });
+      });
+      await Promise.all(addPromises);
+
+      // Update local guide list
+      const idx = this.guides.findIndex(g => g.id === guideId);
+      if (idx !== -1) {
+        this.guides[idx] = {
+          ...this.guides[idx],
+          assignedDestId: payload.assignedDestId,
+          assignedDestName: payload.assignedDestName,
+          tourTypeIds: this.selectedTourTypeIds,
+          assignedDestinationIds: finalDestIds,
+          availabilitySlots: slotsWithCapacity,
+        } as TourGuide;
+      }
+
+      alert('Assignments saved successfully!');
+      this.closeAssignModal();
+
+    } catch (err: any) {
+      console.error('Error saving assignments:', err);
+      alert(`Failed to save assignments.\n${err?.message || err || 'Unknown Firestore error'}`);
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  closeAssignModal() {
+    this.showAssignModal        = false;
+    this.selectedGuide          = null;
+    this.assignedDestinationIds = [];
+    this.pendingDestinationIds  = [];
+    this.assignDocMap           = {};
+    this.availabilitySlots      = [];
+    this.newSlot                = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+    this.selectedTourTypeIds    = [];
+    this.selectedDestinationIds = [];
+  }
+
+  // ── Schedule-Tour Modal (unchanged) ──────────────────────────────────────
+
+  async openScheduleModal(guide: TourGuide) {
+    this.selectedGuide     = guide;
+    this.scheduleForm      = { destinationId: '', tourDate: '', selectedTouristIds: [] };
+    this.guideDestinations = [];
+    this.scannedTourists   = [];
+    this.showScheduleModal = true;
+    await Promise.all([
+      this.loadGuideDestinations(guide.id),
+      this.loadScannedTourists(guide.id),
+    ]);
+  }
+
+  toggleTouristSelection(touristId: string) {
+    const idx = this.scheduleForm.selectedTouristIds.indexOf(touristId);
+    if (idx === -1) { this.scheduleForm.selectedTouristIds.push(touristId); }
+    else            { this.scheduleForm.selectedTouristIds.splice(idx, 1);  }
+  }
+
+  isTouristSelected(touristId: string): boolean {
+    return this.scheduleForm.selectedTouristIds.includes(touristId);
+  }
+
+  selectAllTourists() {
+    this.scheduleForm.selectedTouristIds = this.scannedTourists.map(t => t.id);
+  }
+
+  clearTouristSelection() {
+    this.scheduleForm.selectedTouristIds = [];
+  }
+
+  get allTouristsSelected(): boolean {
+    return this.scannedTourists.length > 0 &&
+      this.scheduleForm.selectedTouristIds.length === this.scannedTourists.length;
+  }
+
+  async scheduleTour() {
+    if (!this.selectedGuide)                               { alert('No guide selected.');                       return; }
+    if (!this.scheduleForm.destinationId)                  { alert('Please select a destination.');              return; }
+    if (!this.scheduleForm.tourDate)                       { alert('Please select a tour date.');                return; }
+    if (this.scheduleForm.selectedTouristIds.length === 0) { alert('Please select at least one tourist.');       return; }
+
+    const selectedTourists = this.scannedTourists.filter(t =>
+      this.scheduleForm.selectedTouristIds.includes(t.id)
+    );
+    const destination = this.guideDestinations.find(d => d.id === this.scheduleForm.destinationId);
+
+    this.isLoading = true;
+    try {
+      const docRef = await addDoc(collection(this.db, this.SESSIONS_COLL), {
+        touristName:   selectedTourists[0]?.name  || '',
+        email:         selectedTourists[0]?.email || '',
+        guideName:     this.fullName(this.selectedGuide),
+        guideId:       this.selectedGuide.id,
+        destination:   destination?.name || 'Unknown',
+        destinationId: this.scheduleForm.destinationId,
+        tourDate:      this.formatTourDate(this.scheduleForm.tourDate),
+        tourists:      selectedTourists.length,
+        status:        'active',
+        touristList:   selectedTourists,
+        createdAt:     new Date().toISOString(),
+      });
+      console.log('Created session with id:', docRef.id);
+      alert('Tour scheduled successfully! (id: ' + docRef.id + ')');
+      this.closeScheduleModal();
+    } catch (err) {
+      console.error('Error scheduling tour:', err);
+      alert('Failed to schedule tour. Please try again.');
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  closeScheduleModal() {
+    this.showScheduleModal = false;
+    this.selectedGuide     = null;
+    this.guideDestinations = [];
+    this.scannedTourists   = [];
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+
+  logout() { this.authService.logout(); }
+}

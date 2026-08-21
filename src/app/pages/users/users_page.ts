@@ -1,0 +1,581 @@
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../services/auth.service';
+import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
+import { AdminModalComponent } from '../../shared/components/admin-modal/admin-modal.component';
+import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
+import { StatItem, StatsGridComponent } from '../../shared/components/stats-grid/stats-grid.component';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getFirestore, collection, getDocs,
+  addDoc, doc, updateDoc, deleteDoc,
+  Firestore
+} from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { environment } from '../../../environments/environment';
+
+const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.firebase);
+
+
+// ── Interfaces ────────────────────────────────────────────────────────────────
+
+/**
+ * Only regular end-user accounts belong in this page.
+ * Tour guides and admins are managed by their own pages and should never be
+ * listed here, even if they share the same `users` collection.
+ */
+const EXCLUDED_ROLES = new Set(['tourguide', 'admin', 'super-admin', 'Super-Admin']);
+
+export interface UserAccount {
+  id: string;
+  firstname: string;
+  surname: string;
+  suffix?: string;
+  nickname?: string;
+  email: string;
+  contactNumber?: string;
+  birthmonth?: string;
+  brgy?: string;
+  city?: string;
+  region?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  img?: string | null;
+  isEmailVerified?: boolean;
+  religion?: string;
+  isFullyRegistered: boolean;
+  isGoogleUser: boolean;
+  createdAt: string;
+  /** Optional role field — present only when set by Firestore; never 'tourGuide' or 'admin' here */
+  role?: string;
+}
+
+interface UserForm {
+  firstname: string;
+  surname: string;
+  suffix: string;
+  nickname: string;
+  email: string;
+  password: string;
+  contactNumber: string;
+  address: string;
+  gender: string;
+  dateOfBirth: string;
+  nationality: string;
+  isEmailVerified: boolean;
+  religion: string;
+}
+
+@Component({
+  selector: 'app-users',
+  templateUrl: './users_page.html',
+  styleUrls: ['./users_page.scss'],
+  standalone: true,
+  imports: [CommonModule, FormsModule, AdminLayoutComponent, StatsGridComponent, FilterBarComponent, AdminModalComponent]
+})
+export class UsersPage implements OnInit {
+
+  private db: Firestore = getFirestore(firebaseApp);
+
+  // ── Permission flags (set from role matrix in ngOnInit) ───────────────────
+  /** Super-admin only: full CRUD on users */
+  isSuperAdmin: boolean  = false;
+  /** Whether the current user may edit user records */
+  canEdit       = false;
+  /** Whether the current user may delete user records */
+  canDelete     = false;
+
+  // ── UI state ──────────────────────────────────────────────────────────────
+  isFetching:   boolean = false;
+  isLoading:    boolean = false;
+  errorMessage: string  = '';
+
+  showUserModal: boolean = false;
+  showDeleteConfirm: boolean = false;
+  pendingDeleteUser: UserAccount | null = null;
+
+  showViewModal: boolean = false;
+  isEditing:     boolean = false;
+
+  selectedUser: UserAccount | null = null;
+
+  // ── Filters ───────────────────────────────────────────────────────────────
+  filterSearch: string = '';
+  filterStatus: string = 'All';   // 'All' | 'registered' | 'incomplete'
+
+  // ── Pagination ────────────────────────────────────────────────────────────
+  currentPage:  number = 1;
+  itemsPerPage: number = 10;
+  totalItems:   number = 0;
+
+  // ── Form model ────────────────────────────────────────────────────────────
+  userForm: UserForm = this.blankForm();
+
+  // ── Data ──────────────────────────────────────────────────────────────────
+  allUsers:      UserAccount[] = [];
+  filteredUsers: UserAccount[] = [];
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+  constructor(
+    public authService: AuthService   // public → usable in template
+  ) {}
+
+  ngOnInit() {
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.setPermissions();
+    this.loadUsers();
+  }
+
+  // ── Permissions ───────────────────────────────────────────────────────────
+
+  /**
+   * Populate the canEdit / canDelete flags from the role matrix.
+   *
+   * Role matrix summary for this page:
+   *   super-admin → full CRUD
+   *   admin       → read-only (no edit / delete)
+   */
+  private setPermissions(): void {
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.canEdit      = this.authService.hasAccess({ table: 'users', action: 'update' });
+    this.canDelete    = this.authService.hasAccess({ table: 'users', action: 'delete' });
+  }
+
+  // ── Firestore: load ───────────────────────────────────────────────────────
+
+  /**
+   * Load only regular user accounts from Firestore.
+   *
+   * Tour guides and admins share the same `users` collection but are managed
+   * by their own dedicated pages (Tour Guide Management / Admins).  Any
+   * document whose `role` field is in EXCLUDED_ROLES is intentionally skipped
+   * here so it does not appear in the User Accounts table.
+   */
+  async loadUsers() {
+    this.isFetching = true;
+    try {
+      const snapshot = await getDocs(collection(this.db, 'users'));
+      this.allUsers = snapshot.docs
+        .filter(d => {
+          const role: string = d.data()['role'] ?? '';
+          // Only list genuine user accounts. Tour guides/admins use dedicated pages.
+          return role === '' && !EXCLUDED_ROLES.has(role);
+        })
+        .map(d => {
+          const data = d.data();
+          // Prefer structured address when available, otherwise fall back to
+          // the legacy freeform `address` string.
+          const sourceAddress = data['addressStructured'] ?? data['address'];
+          const normalizedAddress = this.normalizeAddressValue(sourceAddress);
+          return {
+            id:                d.id,
+            firstname:         data['name']?.firstname   ?? '',
+            surname:           data['name']?.surname     ?? '',
+            suffix:            data['name']?.suffix      ?? '',
+            nickname:          data['nickname']          ?? '',
+            email:             data['email']             ?? '',
+            contactNumber:     data['contactNumber']     ?? '',
+            brgy:              normalizedAddress.brgy,
+            city:              normalizedAddress.city,
+            region:            normalizedAddress.region,
+            gender:            data['gender']            ?? '',
+            dateOfBirth:       data['dateOfBirth']       ?? '',
+            nationality:       data['nationality']       ?? '',
+            img:               data['img']               ?? null,
+            isEmailVerified:   data['emailVerified']     ?? false,
+            religion:          data['religion']          ?? '',
+            isFullyRegistered: data['isFullyRegistered'] ?? false,
+            isGoogleUser:      data['isGoogleUser']      ?? false,
+            createdAt:         data['createdAt']         ?? '',
+            role:              data['role']              ?? '',
+          } as UserAccount;
+        });
+      this.applyFilters();
+      // Sync Auth `emailVerified` state for each user (so Admin UI matches Auth)
+      try {
+        await this.syncAuthVerifiedStatuses(this.allUsers);
+      } catch (syncErr) {
+        console.warn('[UsersPage] Failed to sync Auth verification statuses:', syncErr);
+      }
+    } catch (err) {
+      this.errorMessage = 'Failed to load users. Please try again.';
+      console.error(err);
+    } finally {
+      this.isFetching = false;
+    }
+  }
+
+  private async syncAuthVerifiedStatuses(users: UserAccount[]) {
+    if (!users || users.length === 0) return;
+    try {
+      const functions = getFunctions(firebaseApp, 'us-central1');
+      const fn = httpsCallable(functions, 'getUserAuth');
+      // Fire off sequentially to avoid rate limits; could be parallelized if needed
+      for (const u of users) {
+        try {
+          const res = await fn({ targetUid: u.id });
+          if (res && (res as any).data && typeof (res as any).data.emailVerified === 'boolean') {
+            u.isEmailVerified = (res as any).data.emailVerified;
+          }
+        } catch (err) {
+          // ignore per-user errors; leave Firestore value as-is
+          console.debug('[UsersPage] getUserAuth failed for', u.id, err);
+        }
+      }
+      // Re-apply filters so UI reflects updated statuses
+      this.applyFilters();
+    } catch (err) {
+      console.warn('[UsersPage] syncAuthVerifiedStatuses failed:', err);
+    }
+  }
+
+  // ── Firestore: add ────────────────────────────────────────────────────────
+  private async firestoreAdd(form: UserForm): Promise<void> {
+    const { brgy, city, region } = this.normalizeAddressValue(form.address);
+    await addDoc(collection(this.db, 'users'), {
+      name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
+      nickname:          form.nickname,
+      email:             form.email,
+      contactNumber:     form.contactNumber,
+      // Store both the freeform address string and the structured parts
+      address:           form.address.trim(),
+      addressStructured: { brgy, city, region },
+      gender:            form.gender,
+      dateOfBirth:       form.dateOfBirth,
+      nationality:       form.nationality,
+      emailVerified:     form.isEmailVerified,
+      religion:          form.religion,
+      img:               null,
+      isFullyRegistered: this.isUserFullyRegistered(form),
+      // No `role` field set → this document belongs exclusively to the Users page
+    });
+  }
+
+  // ── Firestore: update ─────────────────────────────────────────────────────
+  private async firestoreUpdate(id: string, form: UserForm): Promise<void> {
+    const { brgy: uBrgy, city: uCity, region: uRegion } = this.normalizeAddressValue(form.address);
+    await updateDoc(doc(this.db, 'users', id), {
+      name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
+      nickname:          form.nickname,
+      email:             form.email,
+      contactNumber:     form.contactNumber,
+      address:           form.address.trim(),
+      addressStructured: { brgy: uBrgy, city: uCity, region: uRegion },
+      gender:            form.gender,
+      dateOfBirth:       form.dateOfBirth,
+      nationality:       form.nationality,
+      emailVerified:     form.isEmailVerified,
+      religion:          form.religion,
+      isFullyRegistered: this.isUserFullyRegistered(form),
+    });
+  }
+
+  private async firestoreDelete(id: string): Promise<void> {
+    await deleteDoc(doc(this.db, 'users', id));
+  }
+
+  // ── Registration completeness check ──────────────────────────────────────
+  isUserFullyRegistered(form: UserForm): boolean {
+    return !!( form.firstname?.trim() && form.surname?.trim() && form.email?.trim() &&
+      form.contactNumber?.trim() && form.address?.trim() && form.gender?.trim() && form.dateOfBirth?.trim() &&
+      form.nationality?.trim() && form.religion?.trim() );
+  }
+
+  // ── Computed stats ────────────────────────────────────────────────────────
+  get totalUsers(): number {
+    return this.allUsers.length;
+  }
+
+  get activeUsersCount(): number {
+    return this.allUsers.filter((u: UserAccount) => u.isFullyRegistered).length;
+  }
+
+  get completedProfileUsersCount(): number {
+    return this.allUsers.filter((u: UserAccount) => this.getProfileCompletion(u) === 100).length;
+  }
+
+  get userStats(): StatItem[] {
+    return [
+      { label: 'Total Users', value: this.totalUsers, change: 'All complete' },
+      { label: 'Fully complete', value: this.completedProfileUsersCount, change: 'Profile complete' }
+    ];
+  }
+
+  // ── Profile completion percentage ─────────────────────────────────────────
+  getProfileCompletion(user: UserAccount): number {
+    const checks = [
+      !!user.firstname?.trim(), !!user.surname?.trim(), !!user.nickname?.trim(),
+      !!user.email?.trim(), !!user.contactNumber?.trim(), !!user.dateOfBirth?.trim(),
+      !!user.gender?.trim(), !!user.nationality?.trim(), !!user.religion?.trim(),
+      !!user.brgy?.trim(), !!user.city?.trim(), !!user.region?.trim(),
+    ];
+    return Math.round((checks.filter(Boolean).length / 12) * 100);
+  }
+
+  getCompletionColor(pct: number): string {
+    if (pct >= 80) return '#16a34a';
+    if (pct >= 50) return '#f59e0b';
+    return '#dc2626';
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  getFullName(user: UserAccount): string {
+    return [user.firstname, user.surname, user.suffix].filter(Boolean).join(' ');
+  }
+
+  getInitials(name: string): string {
+    return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+  }
+
+  private normalizeAddressValue(address: any): { brgy: string; city: string; region: string } {
+    if (!address) return { brgy: '', city: '', region: '' };
+
+    if (typeof address === 'string') {
+      const raw = address.trim();
+      if (!raw) return { brgy: '', city: '', region: '' };
+
+      const segments = raw
+        .split(',')
+        .map(part => part.trim())
+        .filter(Boolean);
+
+      if (segments.length >= 3) {
+        return { brgy: segments[0], city: segments[1], region: segments[2] };
+      }
+      if (segments.length === 2) {
+        return { brgy: '', city: segments[0], region: segments[1] };
+      }
+
+      return { brgy: '', city: raw, region: '' };
+    }
+
+    return {
+      brgy: address.brgy ?? '',
+      city: address.city ?? '',
+      region: address.region ?? '',
+    };
+  }
+
+  getAddress(user: UserAccount): string {
+    const parts = [user.brgy, user.city, user.region].filter(Boolean);
+    return parts.length ? parts.join(', ') : '—';
+  }
+
+  formatDate(isoString: string): string {
+    if (!isoString) return '—';
+    try {
+      return new Date(isoString).toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric'
+      });
+    } catch { return isoString; }
+  }
+
+  private blankForm(): UserForm {
+    return {
+      firstname: '', surname: '', suffix: '', nickname: '',
+      email: '', password: '', contactNumber: '',
+      address: '',
+      gender: '', dateOfBirth: '',
+      nationality: '', isEmailVerified: false, religion: '',
+    };
+  }
+
+  // ── Filters ───────────────────────────────────────────────────────────────
+  applyFilters() {
+    let result = [...this.allUsers];
+    if (this.filterSearch.trim()) {
+      const term = this.filterSearch.toLowerCase().trim();
+      result = result.filter(u =>
+        u.firstname.toLowerCase().includes(term) ||
+        u.surname.toLowerCase().includes(term)   ||
+        u.email.toLowerCase().includes(term)     ||
+        u.nickname?.toLowerCase().includes(term) 
+      );
+    }
+    if (this.filterStatus === 'complete')   { result = result.filter(u =>  u.isFullyRegistered); }
+    if (this.filterStatus === 'incomplete') { result = result.filter(u => !u.isFullyRegistered); }
+    this.filteredUsers = result;
+    this.totalItems    = result.length;
+    this.currentPage   = 1;
+  }
+
+  resetFilters() {
+    this.filterSearch  = '';
+    this.filterStatus  = 'All';
+    this.filteredUsers = [...this.allUsers];
+    this.totalItems    = this.allUsers.length;
+    this.currentPage   = 1;
+  }
+
+  // ── Pagination ────────────────────────────────────────────────────────────
+  get totalPages(): number { return Math.ceil(this.totalItems / this.itemsPerPage); }
+
+  get paginatedUsers(): UserAccount[] {
+    const start = (this.currentPage - 1) * this.itemsPerPage;
+    return this.filteredUsers.slice(start, start + this.itemsPerPage);
+  }
+
+  changePage(page: number) { this.currentPage = page; }
+  nextPage()     { if (this.currentPage < this.totalPages) this.currentPage++; }
+  previousPage() { if (this.currentPage > 1) this.currentPage--; }
+
+  getPageArray(): number[] {
+    const max = 5;
+    let start = Math.max(1, this.currentPage - Math.floor(max / 2));
+    let end   = Math.min(this.totalPages, start + max - 1);
+    if (end - start + 1 < max) start = Math.max(1, end - max + 1);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  }
+
+  // ── Add / Edit modal ──────────────────────────────────────────────────────
+  openAddUserModal() {
+    if (!this.canEdit) return;   // guard: only super-admin can add
+    this.isEditing     = false;
+    this.userForm      = this.blankForm();
+    this.errorMessage  = '';
+    this.showUserModal = true;
+  }
+
+  openEditUserModal(user: UserAccount) {
+    if (!this.canEdit) return;   // guard: only super-admin can edit
+    this.isEditing    = true;
+    this.selectedUser = user;
+    const normalizedAddress = this.normalizeAddressValue({
+      brgy: user.brgy,
+      city: user.city,
+      region: user.region,
+    });
+    this.userForm = {
+      firstname:         user.firstname,
+      surname:           user.surname,
+      suffix:            user.suffix        ?? '',
+      nickname:          user.nickname      ?? '',
+      email:             user.email,
+      password:          '',
+      contactNumber:     user.contactNumber ?? '',
+      address:           [normalizedAddress.brgy, normalizedAddress.city, normalizedAddress.region].filter(Boolean).join(', '),
+      gender:            user.gender        ?? '',
+      dateOfBirth:       user.dateOfBirth   ?? '',
+      nationality:       user.nationality   ?? '',
+      isEmailVerified:   user.isEmailVerified ?? false,
+      religion:          user.religion      ?? '',
+    };
+    this.errorMessage  = '';
+    this.showUserModal = true;
+  }
+
+  closeUserModal() {
+    this.showUserModal = false;
+    this.isEditing     = false;
+  }
+
+  async saveUser() {
+    if (!this.userForm.firstname.trim()) { this.errorMessage = 'First name is required.'; return; }
+    if (!this.userForm.surname.trim())   { this.errorMessage = 'Surname is required.';    return; }
+    if (!this.userForm.email.trim())     { this.errorMessage = 'Email is required.';       return; }
+    if (!this.isEditing && !this.userForm.password.trim()) {
+      this.errorMessage = 'Password is required for new users.'; return;
+    }
+
+    this.isLoading = true;
+    try {
+      if (this.isEditing && this.selectedUser) {
+        await this.firestoreUpdate(this.selectedUser.id, this.userForm);
+        // If admin changed the email verification flag, request Auth update via Cloud Function
+        try {
+          const functions = getFunctions(firebaseApp, 'us-central1');
+          const fn = httpsCallable(functions, 'setEmailVerified');
+          if ((this.userForm.isEmailVerified ?? false) !== (this.selectedUser.isEmailVerified ?? false)) {
+            await fn({ targetUid: this.selectedUser.id, verified: !!this.userForm.isEmailVerified });
+          }
+        } catch (fnErr) {
+          console.error('[UsersPage] setEmailVerified callable failed:', fnErr);
+          // non-fatal: we already updated Firestore; surface a warning
+          this.errorMessage = 'User saved, but failed to update Auth verification state.';
+        }
+      } else {
+        await this.firestoreAdd(this.userForm);
+      }
+      await this.loadUsers();
+      this.closeUserModal();
+    } catch (err) {
+      this.errorMessage = 'Failed to save user. Please try again.';
+      console.error(err);
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  // ── View modal ────────────────────────────────────────────────────────────
+  viewUser(user: UserAccount) {
+    this.selectedUser  = user;
+    this.showViewModal = true;
+  }
+
+  closeViewModal() {
+    this.showViewModal = false;
+    this.selectedUser  = null;
+  }
+
+  openEditFromView() {
+    if (!this.canEdit) return;
+    const user = this.selectedUser;
+    this.closeViewModal();
+    if (user) this.openEditUserModal(user);
+  }
+
+  // Toggle email verification for a user (updates Auth via Cloud Function and Firestore)
+  async toggleEmailVerified(user: UserAccount) {
+    if (!this.canEdit) return;
+    const newVerified = !user.isEmailVerified;
+    this.isLoading = true;
+    try {
+      const functions = getFunctions(firebaseApp, 'us-central1');
+      const fn = httpsCallable(functions, 'setEmailVerified');
+      await fn({ targetUid: user.id, verified: !!newVerified });
+      // Mirror change locally and in Firestore view
+      user.isEmailVerified = !!newVerified;
+      try {
+        await updateDoc(doc(this.db, 'users', user.id), { emailVerified: !!newVerified });
+      } catch (fvErr) {
+        // Not fatal — UI already updated, warn in console
+        console.warn('[UsersPage] Failed to persist isEmailVerified to Firestore:', fvErr);
+      }
+      this.applyFilters();
+    } catch (err) {
+      console.error('[UsersPage] toggleEmailVerified failed:', err);
+      this.errorMessage = 'Failed to update verification status. See console for details.';
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  // ── Delete ────────────────────────────────────────────────────────────────
+  confirmDeleteUser(user: UserAccount) {
+    if (!this.canDelete) return;
+    this.pendingDeleteUser = user;
+    this.showDeleteConfirm = true;
+  }
+
+  async deleteUser() {
+    const user = this.pendingDeleteUser;
+    if (!user || !this.canDelete) return;
+    this.isLoading = true;
+    try {
+      await this.firestoreDelete(user.id);
+      this.allUsers = this.allUsers.filter((u: UserAccount) => u.id !== user.id);
+      this.applyFilters();
+      this.showDeleteConfirm = false;
+      this.pendingDeleteUser = null;
+    } catch (err) {
+      this.errorMessage = 'Failed to delete user. Please try again.';
+      console.error(err);
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  logout() { this.authService.logout(); }
+}

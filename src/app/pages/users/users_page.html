@@ -1,0 +1,279 @@
+<app-admin-layout [title]="'User Accounts'" [isSuperAdmin]="isSuperAdmin">
+  <div *ngIf="isFetching" class="loading-banner">Loading user accounts…</div>
+  <div class="error-banner" *ngIf="errorMessage">
+    {{ errorMessage }}
+    <button class="modal-close" aria-label="Close" (click)="errorMessage = ''"></button>
+  </div>
+
+  <app-stats-grid [stats]="userStats"></app-stats-grid>
+
+  <app-filter-bar
+    [searchLabel]="'Search Name / Email'"
+    [searchPlaceholder]="'Enter name or email…'"
+    [searchText]="filterSearch"
+    [showStatusFilter]="false"
+    (searchChange)="filterSearch = $event; applyFilters()"
+    (reset)="resetFilters()"
+  ></app-filter-bar>
+
+  <div class="card" *ngIf="!isFetching && filteredUsers.length > 0">
+    <div class="card-header">
+      <h4>User Accounts</h4>
+      <div class="card-header-actions">
+        <span class="badge-info">{{ totalItems }} users</span>
+      </div>
+    </div>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Profile Completion</th>
+            <th>Email Verified</th>
+            <th>Created</th>
+            <th class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let user of paginatedUsers">
+            <td>
+              <div class="user-name-cell">
+                <div class="user-avatar" [attr.data-initials]="getInitials(user.firstname + ' ' + user.surname)">
+                  <img *ngIf="user.img" [src]="user.img" [alt]="getFullName(user)" title="{{ getFullName(user) }}" class="avatar-img">
+                  <span *ngIf="!user.img">{{ getInitials(user.firstname + ' ' + user.surname) }}</span>
+                </div>
+                <div>
+                  <strong>{{ getFullName(user) }}</strong>
+                  <span class="user-nickname" *ngIf="user.nickname">{{ user.nickname }}</span>
+                </div>
+              </div>
+            </td>
+            <td>{{ user.email }}</td>
+            <td>
+              <span class="completion-label" [style.color]="getCompletionColor(getProfileCompletion(user))">
+                {{ getProfileCompletion(user) }}%
+              </span>
+            </td>
+            <td>
+              <span
+                class="verified-badge"
+                [class.verified]="user.isEmailVerified"
+                [title]="user.isEmailVerified ? 'Email verified' : 'Email not verified'"
+                [class.clickable]="canEdit"
+                (click)="canEdit && toggleEmailVerified(user)"
+                [attr.tabindex]="canEdit ? 0 : -1"
+              >
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="verified-icon">
+                  <circle cx="12" cy="12" r="11" fill="currentColor"/>
+                  <path d="M8 12.5l2.5 2.5 5-5" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                </svg>
+                {{ user.isEmailVerified ? 'Verified' : 'Unverified' }}
+              </span>
+            </td>
+            <td>{{ formatDate(user.createdAt) }}</td>
+            <td class="text-center actions-cell">
+              <button class="action-link view" (click)="viewUser(user)">View</button>
+              <span *ngIf="canEdit" class="action-separator">|</span>
+              <button *ngIf="canEdit" class="action-link edit" (click)="openEditUserModal(user)">Edit</button>
+              <span *ngIf="canDelete" class="action-separator">|</span>
+              <button *ngIf="canDelete" class="action-link delete" (click)="confirmDeleteUser(user)">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div *ngIf="isFetching" class="no-results">Loading users…</div>
+  <div *ngIf="!isFetching && filteredUsers.length === 0" class="no-results">
+    No users found. Please try again.
+  </div>
+
+  <div class="pagination" *ngIf="totalItems > itemsPerPage">
+    <span class="pagination-info">
+      Showing {{ (currentPage - 1) * itemsPerPage + 1 }} –
+      {{ currentPage * itemsPerPage > totalItems ? totalItems : currentPage * itemsPerPage }}
+      of {{ totalItems }}
+    </span>
+    <div class="pagination-controls">
+      <button class="page-btn" (click)="previousPage()" [disabled]="currentPage === 1">‹ Prev</button>
+      <button class="page-btn" *ngFor="let page of getPageArray()" (click)="changePage(page)" [class.active]="currentPage === page">{{ page }}</button>
+      <button class="page-btn" (click)="nextPage()" [disabled]="currentPage === totalPages">Next ›</button>
+    </div>
+  </div>
+
+  <app-admin-modal
+    *ngIf="showViewModal && selectedUser"
+    [visible]="showViewModal"
+    title="User Details"
+    size="md"
+    [showFooter]="false"
+    (close)="closeViewModal()">
+    <div class="metadata">
+      <div class="metadata-item">
+        <span class="metadata-label">Name:</span>
+        <span class="metadata-value">{{ getFullName(selectedUser!) }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Nickname:</span>
+        <span class="metadata-value">{{ selectedUser!.nickname || '—' }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Email:</span>
+        <span class="metadata-value">{{ selectedUser!.email }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Contact Number:</span>
+        <span class="metadata-value">{{ selectedUser!.contactNumber || '—' }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Address:</span>
+        <span class="metadata-value">{{ getAddress(selectedUser!) }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Gender:</span>
+        <span class="metadata-value">{{ selectedUser!.gender || '—' }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Date of Birth:</span>
+        <span class="metadata-value">{{ selectedUser!.dateOfBirth || '—' }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Nationality:</span>
+        <span class="metadata-value">{{ selectedUser!.nationality || '—' }}</span>
+      </div>
+      <div class="metadata-item">
+        <span class="metadata-label">Profile Completion:</span>
+        <span class="metadata-value">{{ getProfileCompletion(selectedUser!) }}%</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-close" (click)="closeViewModal()">Close</button>
+    </div>
+  </app-admin-modal>
+ 
+  <div class="modal-overlay" *ngIf="showUserModal" (click)="closeUserModal()">
+    <div class="modal-container user-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ isEditing ? 'Edit User' : 'Add User' }}</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeUserModal()"></button>
+      </div>
+
+      <div class="modal-error" *ngIf="errorMessage">
+        {{ errorMessage }}
+      </div>
+
+      <div class="modal-body">
+        <div class="form-section">
+          <div class="form-section-title">Personal Information</div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="user-firstname">First Name <span class="required">*</span></label>
+              <input id="user-firstname" name="firstname" class="form-control" [(ngModel)]="userForm.firstname">
+            </div>
+            <div class="form-group flex-1">
+              <label for="user-surname">Surname <span class="required">*</span></label>
+              <input id="user-surname" name="surname" class="form-control" [(ngModel)]="userForm.surname">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="user-nickname">Nickname</label>
+              <input id="user-nickname" name="nickname" class="form-control" [(ngModel)]="userForm.nickname">
+            </div>
+            <div class="form-group flex-1">
+              <label for="user-suffix">Suffix</label>
+              <input id="user-suffix" name="suffix" class="form-control" [(ngModel)]="userForm.suffix">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Contact Information</div>
+          <div class="form-group">
+            <label for="user-email">Email Address <span class="required">*</span></label>
+            <input id="user-email" name="email" class="form-control" type="email" [(ngModel)]="userForm.email" [disabled]="isEditing">
+            <small *ngIf="isEditing" class="field-hint">Email cannot be changed here. Use Firebase Console to update Auth email.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="user-contact">Contact Number</label>
+            <input id="user-contact" name="contactNumber" class="form-control" [(ngModel)]="userForm.contactNumber">
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Address</div>
+          <div class="form-group">
+            <label for="user-address">Address</label>
+            <input id="user-address" name="address" class="form-control" [(ngModel)]="userForm.address" placeholder="Enter your full address">
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Other</div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="user-gender">Gender</label>
+              <select id="user-gender" name="gender" class="form-control" [(ngModel)]="userForm.gender">
+                <option value="">-- Select --</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="form-group flex-1">
+              <label for="user-dob">Date of Birth</label>
+              <input id="user-dob" name="dateOfBirth" class="form-control" type="date" [(ngModel)]="userForm.dateOfBirth">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="user-nationality">Nationality</label>
+              <input id="user-nationality" name="nationality" class="form-control" [(ngModel)]="userForm.nationality">
+            </div>
+            <div class="form-group flex-1">
+              <label for="user-religion">Religion</label>
+              <input id="user-religion" name="religion" class="form-control" [(ngModel)]="userForm.religion">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>
+              <input type="checkbox" [(ngModel)]="userForm.isEmailVerified" name="isEmailVerified"> Email verified
+            </label>
+          </div>
+        </div>
+
+        <div class="form-section" *ngIf="!isEditing">
+          <div class="form-section-title">Password</div>
+          <div class="form-group">
+            <label for="user-password">Password <span class="required">*</span></label>
+            <input id="user-password" name="password" class="form-control" type="password" [(ngModel)]="userForm.password">
+            <small class="field-hint">Password is required when creating a new user.</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeUserModal()">Cancel</button>
+        <button class="btn-primary" (click)="saveUser()" [disabled]="isLoading">
+          {{ isLoading ? (isEditing ? 'Saving…' : 'Creating…') : (isEditing ? 'Save Changes' : 'Create User') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <app-admin-modal
+    *ngIf="showDeleteConfirm && pendingDeleteUser"
+    [visible]="showDeleteConfirm"
+    title="Delete User"
+    size="sm"
+    [confirmText]="'Delete'"
+    [cancelText]="'Cancel'"
+    (close)="showDeleteConfirm = false; pendingDeleteUser = null;"
+    (confirm)="deleteUser()">
+    <p>Are you sure you want to delete <strong>{{ getFullName(pendingDeleteUser!) }}</strong>?</p>
+    <p class="warning-text">This action cannot be undone.</p>
+  </app-admin-modal>
+</app-admin-layout>

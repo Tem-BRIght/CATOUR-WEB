@@ -1,0 +1,292 @@
+<app-admin-layout [title]="'Tour Guides Management'" [isSuperAdmin]="isSuperAdmin">
+  <div slot="actions">
+    <button class="btn-primary" (click)="openAddGuideModal()">+ Add Tour Guide</button>
+  </div>
+
+  
+  <app-filter-bar
+    [searchLabel]="'Search Name / Email'"
+    [searchPlaceholder]="'Enter name or email…'"
+    [searchText]="searchTerm"
+    [showStatusFilter]="false"
+    (searchChange)="searchTerm = $event; applyFilters()"
+    (reset)="resetFilters()"
+  ></app-filter-bar>
+
+
+  <div class="error-banner" *ngIf="errorMessage">
+    {{ errorMessage }}
+    <button class="modal-close" aria-label="Close" (click)="errorMessage = ''"></button>
+  </div>
+
+  <div class="card" *ngIf="!isFetching && filteredGuides.length > 0">
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Photo</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Gender</th>
+            <th>Created</th>
+            <th class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let guide of filteredGuides">
+            <td>
+              <img *ngIf="guide.photoUrl" [src]="guide.photoUrl" class="guide-thumb" alt="photo" />
+            </td>
+            <td><strong>{{ guide.firstName }} {{ guide.lastName }}</strong></td>
+            <td>{{ guide.email }}</td>
+            <td>{{ guide.phone }}</td>
+            <td>{{ guide.gender || '—' }}</td>
+            <td>{{ guide.createdAt }}</td>
+            <td class="text-center actions-cell">
+              <button class="action-link assign" (click)="openAssignModal(guide)">Assign Dest.</button>
+              <span class="action-separator">|</span>
+              <button class="action-link edit" (click)="openEditGuideModal(guide)">Edit</button>
+              <span class="action-separator">|</span>
+              <button class="action-link delete" (click)="deleteGuide(guide)">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div *ngIf="isFetching" class="no-results">Loading tour guides…</div>
+  <div *ngIf="!isFetching && filteredGuides.length === 0 && !searchTerm.trim()" class="no-results">
+    No tour guides found. Click "+ Add Tour Guide" to get started.
+  </div>
+  <div *ngIf="!isFetching && filteredGuides.length === 0 && searchTerm.trim()" class="no-results">
+    No tour guides match "{{ searchTerm }}".
+  </div>
+
+  <div class="modal-overlay" *ngIf="showGuideModal" (click)="closeGuideModal()">
+    <div class="modal-container guide-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ isEditing ? 'Edit Tour Guide' : 'Add Tour Guide' }}</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeGuideModal()"></button>
+      </div>
+
+      <div class="modal-error" *ngIf="errorMessage">
+        {{ errorMessage }}
+      </div>
+
+      <div class="modal-body">
+        <div class="form-section">
+          <div class="form-section-title"> Personal Information</div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="guide-last-name">Last Name</label>
+              <input id="guide-last-name" name="guideLastName" class="form-control" [(ngModel)]="guideForm.lastName" placeholder="Last name" (blur)="refreshTempPassword()">
+            </div>
+            <div class="form-group flex-1">
+              <label for="guide-first-name">First Name</label>
+              <input id="guide-first-name" name="guideFirstName" class="form-control" [(ngModel)]="guideForm.firstName" placeholder="First name" (blur)="refreshTempPassword()">
+            </div>
+            <div class="form-group age-col">
+              <label for="guide-age">Age</label>
+              <input id="guide-age" name="guideAge" class="form-control age-input" type="number" min="18" [(ngModel)]="guideForm.age" (blur)="refreshTempPassword()">
+            </div>
+            
+            <div class="form-group">
+              <label>Gender</label>
+            <div class="radio-group">
+              <label class="radio-label">
+                <input type="radio" name="guideGender" value="Male" [(ngModel)]="guideForm.gender"> Male
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="guideGender" value="Female" [(ngModel)]="guideForm.gender"> Female
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="guideGender" value="Prefer not to say" [(ngModel)]="guideForm.gender"> Prefer not to say
+              </label>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Contact Information</div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="guide-email">Email Address <span class="required">*</span></label>
+              <input id="guide-email" name="guideEmail" class="form-control" type="email" [(ngModel)]="guideForm.email" placeholder="john@example.com">
+            </div>
+            <div class="form-group flex-1">
+              <label for="guide-phone">Phone Number</label>
+              <input id="guide-phone" name="guidePhone" class="form-control" [(ngModel)]="guideForm.phone" placeholder="+63 912 345 6789">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Location & Identity</div>
+          <div class="form-group">
+            <label for="guide-nationality">Nationality</label>
+            <div class="select-wrapper">
+              <select id="guide-nationality" name="guideNationality" class="form-control" [(ngModel)]="guideForm.nationality">
+                <option value="">Select nationality</option>
+                <option value="Philippines">Philippines</option>
+                <option value="United States">United States</option>
+                <option value="United Kingdom">United Kingdom</option>
+                <option value="Canada">Canada</option>
+                <option value="Australia">Australia</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="guide-location-search">Address</label>
+            <input id="guide-location-search" name="guideLocationSearch" class="form-control" [(ngModel)]="locationSearchQuery" (ngModelChange)="searchLocationDelayed($event)" placeholder="Search location by hotel, landmark, or address">
+            <small class="field-hint">Search within the Philippines and choose a matching address.</small>
+          </div>
+          <div class="search-results" *ngIf="locationPredictions.length > 0">
+            <button type="button" class="search-result" *ngFor="let item of locationPredictions" (click)="selectLocationPrediction(item)">
+              {{ item.description }}
+            </button>
+          </div>
+          <div class="field-hint" *ngIf="locationSearching">Searching locations…</div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title"><span class="section-icon">🖼️</span> Profile Photo</div>
+          <div class="photo-upload-row">
+            <div class="drop-zone"
+                 (click)="photoInput.click()"
+                 (drop)="onPhotoDrop($event)"
+                 (dragover)="onDragOver($event)">
+              <div class="drop-icon">☁️</div>
+              <p class="drop-text">Drag and drop your image here</p>
+              <p class="drop-or">or</p>
+              <button type="button" class="btn-upload">Upload Image</button>
+              <input type="file" accept="image/*" hidden #photoInput (change)="onPhotoSelected($event)">
+            </div>
+            <div class="photo-preview">
+              <div class="preview-circle">
+                <img *ngIf="guideForm.photoUrl" [src]="guideForm.photoUrl" alt="Guide photo">
+                <div *ngIf="!guideForm.photoUrl" class="preview-placeholder">👤</div>
+              </div>
+              <p class="preview-label">Preview</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeGuideModal()">Cancel</button>
+        <button class="btn-primary" (click)="saveGuide()" [disabled]="isLoading">
+          {{ isLoading ? 'Saving…' : (isEditing ? 'Save Guide' : 'Create Guide') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showAssignModal" (click)="closeAssignModal()">
+    <div class="modal-container assign-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div class="modal-header-text">
+          <h3>Assign Destinations &amp; Tour Types</h3>
+          <p class="modal-subtitle">{{ selectedGuide?.firstName }} {{ selectedGuide?.lastName }}</p>
+        </div>
+        <button class="modal-close" aria-label="Close" (click)="closeAssignModal()"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="assign-grid">
+          <div class="assign-column destinations-column">
+            <h4 class="column-title">Destinations</h4>
+            <div *ngIf="selectedTourTypeIds.length === 1" class="selected-type-display">
+              <strong>Selected Tour Type:</strong>
+              <span class="type-name">{{ getTourTypeName(selectedTourTypeIds[0]) }}</span>
+            </div>
+            <div *ngIf="allDestinations.length === 0" class="empty-hint">No destinations exist yet. Add destinations first.</div>
+            <div class="dest-checklist" *ngIf="allDestinations.length > 0">
+              <label
+                *ngFor="let dest of allDestinations"
+                class="dest-check-row"
+                [class.selected]="isDestinationSelected(dest.id)"
+                [class.locked]="isDestinationLocked(dest.id)"
+                (click)="!isDestinationLocked(dest.id) && toggleDestinationSelection(dest.id)">
+                <span class="check-box">
+                  <span *ngIf="isDestinationSelected(dest.id)" class="check-mark"></span>
+                </span>
+                <span class="dest-info"><strong>{{ dest.name }}</strong></span>
+                <span class="dest-badge" *ngIf="isDestinationSelected(dest.id)">Assigned</span>
+                <span class="dest-badge locked-badge" *ngIf="isDestinationLocked(dest.id)">Locked</span>
+              </label>
+            </div>
+            <div class="selection-count" *ngIf="selectedDestinationIds.length > 0">
+              {{ selectedDestinationIds.length }} {{ selectedDestinationIds.length === 1 ? 'destination' : 'destinations' }} selected
+            </div>
+          </div>
+
+          <div class="assign-column tour-types-column">
+            <h4 class="column-title">Tour Types</h4>
+            <div *ngIf="allTourTypes.length === 0" class="empty-hint">No tour types defined.</div>
+            <div class="dest-checklist" *ngIf="allTourTypes.length > 0">
+              <label
+                *ngFor="let type of allTourTypes"
+                class="dest-check-row"
+                [class.selected]="selectedTourTypeIds.includes(type.id)"
+                (click)="toggleTourTypeSelection(type.id)">
+                <span class="check-box">
+                  <span *ngIf="selectedTourTypeIds.includes(type.id)" class="check-mark"></span>
+                </span>
+                <span class="dest-info"><strong>{{ type.name }}</strong></span>
+                <span class="dest-badge" *ngIf="selectedTourTypeIds.includes(type.id)">Selected</span>
+              </label>
+            </div>
+            <div class="selection-count" *ngIf="selectedTourTypeIds.length > 0">
+              {{ selectedTourTypeIds.length }} {{ selectedTourTypeIds.length === 1 ? 'tour type' : 'tour types' }} selected
+            </div>
+          </div>
+        </div>
+
+        <div class="availability-section">
+          <div class="availability-section-title">Available Dates &amp; Times for Tourists</div>
+          <p class="assign-hint">Add one or more date and time slots that tourists can choose when session this guide.</p>
+          <div class="avail-input-row">
+            <div class="avail-field-group">
+              <label class="avail-label" for="slot-date">Date</label>
+              <input id="slot-date" name="slotDate" class="form-control" type="date" [(ngModel)]="newSlot.date" [min]="todayStr">
+            </div>
+            <div class="avail-field-group">
+              <label class="avail-label" for="slot-start-time">Start Time</label>
+              <input id="slot-start-time" name="slotStartTime" class="form-control" type="time" [(ngModel)]="newSlot.startTime">
+            </div>
+            <div class="avail-field-group">
+              <label class="avail-label" for="slot-end-time">End Time</label>
+              <input id="slot-end-time" name="slotEndTime" class="form-control" type="time" [(ngModel)]="newSlot.endTime">
+            </div>
+            <div class="avail-field-group">
+              <label class="avail-label" for="slot-max-spots">Max Spots</label>
+              <input id="slot-max-spots" name="slotMaxSpots" class="form-control" type="number" [(ngModel)]="newSlot.maxSpots" min="1" value="10">
+            </div>
+            <button class="btn-add-slot" (click)="addAvailabilitySlot()">+ Add Slot</button>
+          </div>
+
+          <div class="avail-slots-list" *ngIf="availabilitySlots.length > 0">
+            <div class="avail-slot-item" *ngFor="let slot of availabilitySlots; let i = index">
+              <span class="slot-date">{{ slot.date | date:'MMM d, y' }}</span>
+              <span class="slot-time">{{ slot.startTime }} – {{ slot.endTime }}</span>
+              <span class="slot-duration" *ngIf="slot.duration"> {{ slot.duration }}</span>
+              <button class="slot-remove" aria-label="Remove slot" (click)="removeAvailabilitySlot(i)"></button>
+            </div>
+          </div>
+          <p class="avail-empty-hint" *ngIf="availabilitySlots.length === 0">No slots added yet. Use the fields above to add at least one.</p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeAssignModal()">Cancel</button>
+        <button class="btn-primary" (click)="saveAssignments()" [disabled]="isLoading">
+          {{ isLoading ? 'Saving…' : 'Save Assignments' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</app-admin-layout>

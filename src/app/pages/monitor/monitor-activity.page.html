@@ -1,0 +1,162 @@
+<app-admin-layout [title]="'Real-Time Activity Monitor'" [isSuperAdmin]="isSuperAdmin">
+  <div slot="actions">
+    <button type="button" class="btn-secondary" (click)="exportData()" [disabled]="isLoading">Export Data</button>
+    <button type="button" class="btn-primary" (click)="generateReport()" [disabled]="isGeneratingReport || isLoading">{{ isGeneratingReport ? 'Generating…' : 'Generate Report' }}</button>
+    <button class="btn-date">{{ todayLabel }}</button>
+  </div>
+
+  <div class="loading-indicator" *ngIf="isLoading">
+    <div class="spinner"></div>
+    <span>Loading activity data...</span>
+  </div>
+
+  <div class="stats-grid" *ngIf="!isLoading">
+    <div class="stat-card" *ngFor="let stat of stats">
+      <div>
+        <p>{{ stat.label }}</p>
+        <h3>{{ stat.value }}</h3>
+        <small class="positive">{{ stat.change }}</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="monitor-grid" *ngIf="!isLoading">
+    <div class="card">
+      <h4>Current Tours</h4>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Tour Guide</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="currentTours.length === 0">
+              <td colspan="4" class="empty-state empty-state-table">
+                No active tours found.
+              </td>
+            </tr>
+
+            <tr *ngFor="let tour of currentTours">
+              <td><span class="tour-id">{{ tour.id }}</span></td>
+              <td>{{ tour.guide }}</td>
+              <td>
+                <span class="status-badge"
+                      [class.active]="tour.status === 'Active'"
+                      [class.completed]="tour.status === 'Completed'">
+                  {{ tour.status }}
+                </span>
+              </td>
+              <td>
+                <button class="action-btn view" (click)="viewTourDetails(tour)">View</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="feed-card-header">
+        <h4>Activity Timeline</h4>
+        <span class="live-badge" *ngIf="!isActivityLoading">● LIVE</span>
+      </div>
+
+      <div class="feed-loading" *ngIf="isActivityLoading">
+        <div class="spinner"></div>
+        <span>Loading activity timeline…</span>
+      </div>
+
+      <div class="feed-empty" *ngIf="!isActivityLoading && activities.length === 0">
+        <span class="feed-empty-icon">🕑</span>
+        <p>No activity recorded yet.</p>
+        <span class="feed-empty-sub">Bookings, tour starts, check-ins, and completions will appear here as they happen.</span>
+      </div>
+
+      <ul class="activity-timeline" *ngIf="!isActivityLoading && activities.length > 0">
+        <li class="timeline-item" *ngFor="let activity of activities" [attr.data-type]="activity.type">
+          <span class="timeline-dot" [attr.data-type]="activity.type">
+            {{ typeMeta[activity.type].icon }}
+          </span>
+          <div class="timeline-body">
+            <div class="timeline-top-row">
+              <span class="timeline-type-badge" [attr.data-type]="activity.type">
+                {{ typeMeta[activity.type].label }}
+              </span>
+              <span class="timeline-time">{{ activity.time }}</span>
+            </div>
+            <p class="timeline-title">{{ activity.title }}</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card empty-card"></div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showTouristModal" (click)="closeModal()">
+    <div class="modal-container tourist-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Tourist Information</h3>
+        <button class="modal-close" (click)="closeModal()" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body" *ngIf="selectedTour">
+        <div class="tour-summary">
+          <div class="summary-item">
+            <span class="summary-label">Tour ID</span>
+            <span class="summary-value">{{ selectedTour.id }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Destination</span>
+            <span class="summary-value">{{ selectedTour.destination }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Tour Guide</span>
+            <span class="summary-value">{{ selectedTour.guide }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Status</span>
+            <span class="status-badge-small"
+                  [class.active]="selectedTour.status === 'Active'"
+                  [class.completed]="selectedTour.status === 'Completed'">
+              {{ selectedTour.status }}
+            </span>
+          </div>
+        </div>
+
+        <div class="tourist-list-section">
+          <h4>Tourists ({{ selectedTour.tourists.length }} people)</h4>
+          <table class="tourist-table">
+            <thead>
+              <tr>
+                <th class="tourist-table-index">#</th>
+                <th>Name</th>
+                <th>Email</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="selectedTour.tourists.length === 0">
+                <td colspan="3" class="empty-state">
+                  No tourist data available.
+                </td>
+              </tr>
+              <tr *ngFor="let tourist of selectedTour.tourists; let i = index">
+                <td>{{ i + 1 }}</td>
+                <td>{{ tourist.name }}</td>
+                <td>{{ tourist.email }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-close" (click)="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+</app-admin-layout>

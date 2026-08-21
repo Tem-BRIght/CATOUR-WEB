@@ -1,0 +1,12 @@
+<div class="stats-grid" *ngIf="stats.length">
+  <div class="stat-card" *ngFor="let stat of stats">
+    <div class="stat-details">
+      <span class="stat-label">{{ stat.label }}</span>
+      <span class="stat-number">{{ stat.value }}</span>
+      <span class="stat-change" *ngIf="stat.change" [class.positive]="stat.positive !== false" [class.negative]="stat.positive === false">
+        {{ stat.change }}
+      </span>
+      <span class="stat-sub" *ngIf="stat.subtext">{{ stat.subtext }}</span>
+    </div>
+  </div>
+</div>

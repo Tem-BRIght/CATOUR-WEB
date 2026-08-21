@@ -1,0 +1,249 @@
+// src/app/services/firebase.service.ts
+import { Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getFirestore,
+  collection,
+  collectionGroup,
+  query,
+  orderBy,
+  where,
+  doc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  Firestore,
+  DocumentData,
+  DocumentReference,
+  CollectionReference,
+  QueryDocumentSnapshot
+} from 'firebase/firestore';
+import {
+  getStorage,
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL
+} from 'firebase/storage';
+
+import { environment } from '../../environments/environment';
+
+const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.firebase);
+
+@Injectable({ providedIn: 'root' })
+export class FirebaseService {
+  private firestore: Firestore = getFirestore(firebaseApp);
+  private storage = getStorage(firebaseApp);
+
+  private normalizePath(path: string): string {
+    return path.replace(/^\/+|\/+$/g, '');
+  }
+
+  private getDocRef(path: string): DocumentReference<DocumentData> {
+    const normalized = this.normalizePath(path);
+    const parts = normalized.split('/').filter(Boolean);
+    if (parts.length % 2 !== 0) {
+      throw new Error(`Firestore document path must contain collections and document IDs (even number of segments): ${path}`);
+    }
+    return doc(this.firestore, normalized);
+  }
+
+  private getCollectionRef(path: string): CollectionReference<DocumentData> {
+    const normalized = this.normalizePath(path);
+    const parts = normalized.split('/').filter(Boolean);
+    if (parts.length % 2 === 0) {
+      throw new Error(`Firestore collection path must contain an odd number of segments: ${path}`);
+    }
+    return collection(this.firestore, normalized);
+  }
+
+  private snapshotToData(snapshot: QueryDocumentSnapshot<DocumentData>) {
+    return { id: snapshot.id, ...snapshot.data() };
+  }
+
+  /** Write/overwrite a document at path (collection/doc) */
+  writeData(path: string, value: any): Promise<void> {
+    const docRef = this.getDocRef(path);
+    return setDoc(docRef, value);
+  }
+
+  /** Add a new document to a collection path and return the document reference */
+  pushData(path: string, value: any) {
+    const colRef = this.getCollectionRef(path);
+    return addDoc(colRef, value);
+  }
+
+  /** Update fields in a document at path */
+  updateData(path: string, value: any): Promise<void> {
+    const docRef = this.getDocRef(path);
+    return updateDoc(docRef, value);
+  }
+
+  /**
+   * logActivity
+   * Writes a one-off event straight into activityLog — for admin-initiated
+   * actions that aren't already covered by the sessions trigger (e.g. a
+   * manual note on a cancellation). Most events should come from
+   * logSessionActivity (Cloud Function) instead of this.
+   */
+  async logActivity(entry: {
+    type: 'booking' | 'started' | 'completed' | 'checkin' | 'cancelled';
+    title: string;
+    sessionId?: string;
+    extra?: Record<string, any>;
+  }): Promise<void> {
+    const { collection, addDoc, serverTimestamp, getFirestore } = await import('firebase/firestore');
+    const db = getFirestore();
+    await addDoc(collection(db, 'activityLog'), {
+      ...entry,
+      timestamp: serverTimestamp(),
+    });
+  }
+
+  /** Delete a document at path */
+  deleteData(path: string): Promise<void> {
+    const docRef = this.getDocRef(path);
+    return deleteDoc(docRef);
+  }
+
+  /** Read a document or collection once */
+  async getData(path: string): Promise<any> {
+    const normalized = this.normalizePath(path);
+    const parts = normalized.split('/').filter(Boolean);
+    if (parts.length === 0) {
+      return null;
+    }
+
+    if (parts.length % 2 === 0) {
+      // document path
+      const docRef = this.getDocRef(path);
+      const docSnap = await getDoc(docRef);
+      return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } : null;
+    }
+
+    // collection path
+    const colRef = this.getCollectionRef(path);
+    const querySnap = await getDocs(colRef);
+    const result: { [key: string]: any } = {};
+    querySnap.forEach(docSnap => {
+      result[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
+    });
+    return result;
+  }
+
+  /** Alias for getData for backward compatibility */
+  readData(path: string): Promise<any> {
+    return this.getData(path);
+  }
+
+  /** Subscribe to document or collection changes and return unsubscribe */
+  onValue(path: string, callback: (data: any) => void): () => void {
+    const normalized = this.normalizePath(path);
+    const parts = normalized.split('/').filter(Boolean);
+    if (parts.length === 0) {
+      throw new Error('Path cannot be empty for onValue');
+    }
+
+    if (parts.length % 2 === 0) {
+      const docRef = this.getDocRef(path);
+      const unsubscribe = onSnapshot(docRef, snapshot => {
+        callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
+      });
+      return unsubscribe;
+    }
+
+    const colRef = this.getCollectionRef(path);
+    const unsubscribe = onSnapshot(colRef, snapshot => {
+      const data: { [key: string]: any } = {};
+      snapshot.forEach(docSnap => {
+        data[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
+      });
+      callback(data);
+    });
+    return unsubscribe;
+  }
+
+  /** Listen to real-time data changes at a path and return an Observable. */
+  listenToData(path: string): Observable<any> {
+    return new Observable(subscriber => {
+      const unsubscribe = this.onValue(path, data => subscriber.next(data));
+      return unsubscribe;
+    });
+  }
+
+  /**
+   * Listen to real-time changes in a Firestore collection group (e.g. reviews).
+   * This keeps dashboard in sync with feedback entries stored under: destinations/{destId}/reviews.
+   */
+  listenToCollectionGroup(group: string, orderByField?: string, direction: 'asc' | 'desc' = 'desc'): Observable<any[]> {
+    return new Observable(subscriber => {
+      try {
+        let groupQuery = collectionGroup(this.firestore, group);
+        if (orderByField) {
+          groupQuery = query(groupQuery, orderBy(orderByField, direction));
+        }
+
+        const unsubscribe = onSnapshot(groupQuery, (snapshot: any) => {
+          const docs = snapshot.docs.map((docSnap: any) => ({
+            id:     docSnap.id,
+            // destId = parent destination doc id (destinations/{destId}/reviews/{reviewId})
+            destId: (docSnap.ref?.parent?.parent?.id) ?? '',
+            ...docSnap.data(),
+          }));
+          subscriber.next(docs);
+        }, (err: any) => subscriber.error(err));
+
+        return unsubscribe;
+      } catch (err) {
+        subscriber.error(err);
+        return () => {};
+      }
+    });
+  }
+
+  /**
+   * Listen to a collection path but only return documents whose `dateField` lies
+   * within the provided start (inclusive) and end (exclusive) Date range.
+   * Returns an object map { id: doc } to match existing `listenToData` shape.
+   */
+  listenToCollectionWithDateRange(path: string, dateField: string, start: Date, end: Date): Observable<any> {
+    return new Observable(subscriber => {
+      try {
+        const normalized = this.normalizePath(path);
+        const parts = normalized.split('/').filter(Boolean);
+        if (parts.length % 2 === 0) {
+          throw new Error(`listenToCollectionWithDateRange expects a collection path: ${path}`);
+        }
+
+        const colRef = this.getCollectionRef(path);
+        const q = query(colRef, where(dateField, '>=', start), where(dateField, '<', end));
+
+        const unsubscribe = onSnapshot(q, snapshot => {
+          const data: { [key: string]: any } = {};
+          snapshot.forEach((docSnap: any) => data[docSnap.id] = { id: docSnap.id, ...docSnap.data() });
+          subscriber.next(data);
+        }, (err: any) => subscriber.error(err));
+
+        return unsubscribe;
+      } catch (err) {
+        subscriber.error(err);
+        return () => {};
+      }
+    });
+  }
+
+  // ─── Firebase Storage ────────────────────────────────────────────
+  /**
+   * Upload a File/Blob and return its download URL.
+   * @param path  e.g. "destinations/my-image.jpg"
+   */
+  async uploadFile(path: string, file: File): Promise<string> {
+    const fileRef = storageRef(this.storage, path);
+    await uploadBytes(fileRef, file);
+    return getDownloadURL(fileRef);
+  }
+}

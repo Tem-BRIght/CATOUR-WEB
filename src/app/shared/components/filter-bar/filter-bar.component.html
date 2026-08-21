@@ -1,0 +1,20 @@
+<div class="filter-bar">
+  <div class="search-group">
+    <label>{{ searchLabel }}</label>
+    <input
+      type="text"
+      [value]="searchText"
+      [placeholder]="searchPlaceholder"
+      (input)="onSearchChange($any($event.target).value)"
+    />
+  </div>
+
+  <div class="status-group" *ngIf="showStatusFilter">
+    <label>Status</label>
+    <select [value]="selectedStatus" (change)="onStatusChange($any($event.target).value)">
+      <option *ngFor="let option of statusOptions" [value]="option">{{ option }}</option>
+    </select>
+  </div>
+
+  <button type="button" class="reset-btn" (click)="onReset()">Reset</button>
+</div>

@@ -1,0 +1,48 @@
+<div class="admin-shell">
+  
+  <div class="sidebar-backdrop" *ngIf="sidebarOpen" (click)="closeSidebar()"></div>
+  
+  <aside class="sidebar" [class.open]="sidebarOpen">
+    <div class="sidebar-header">
+      <button type="button" class="sidebar-close-btn" aria-label="Close navigation" (click)="closeSidebar()">×</button>
+      <h3>Tourism Admin</h3>
+    </div>
+
+    <ul class="sidebar-menu">
+      <li *ngFor="let item of visibleNavItems">
+        <div *ngIf="item.section" class="nav-section-label">{{ item.section }}</div>
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: item.route === '/dashboard' }"
+        >
+          {{ item.label }}
+        </a>
+      </li>
+      <li class="logout-item">
+        <a routerLink="/login">Logout</a>
+      </li>
+    </ul>
+  </aside>
+
+  <main class="main-panel">
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <button type="button" class="hamburger-btn" aria-label="Open navigation" (click)="toggleSidebar()" [class.active]="sidebarOpen">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+        <h2>{{ title }}</h2>
+      </div>
+
+      <div class="top-bar-actions">
+        <ng-content select="[slot='actions']"></ng-content>
+      </div>
+    </header>
+
+    <div class="content-area">
+      <ng-content></ng-content>
+    </div>
+  </main>
+</div>

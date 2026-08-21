@@ -1,0 +1,230 @@
+<app-admin-layout [title]="'Admins Accounts'" [isSuperAdmin]="isSuperAdmin" appPageAccessibility>
+  <div slot="actions" *ngIf="isSuperAdmin">
+    <button class="btn-primary" (click)="openAddModal()">+ Add Admin</button>
+  </div>
+
+  <div class="error-banner" *ngIf="errorMessage">
+    {{ errorMessage }}
+    <button class="modal-close" aria-label="Close" (click)="errorMessage = ''"></button>
+  </div>
+
+  <div class="pending-card" *ngIf="isSuperAdmin && pendingAdmins.length > 0">
+    <div class="pending-card-header">
+      <div class="pending-title-group">
+        <h4>Pending Approval Requests</h4>
+        <span class="pending-count">{{ pendingAdmins.length }}</span>
+      </div>
+      <p class="pending-subtitle">
+        These accounts were self-registered and are waiting for your review.
+      </p>
+    </div>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Requested</th>
+            <th class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let admin of pendingAdmins">
+            <td>
+              <div class="user-name-cell">
+                <div class="user-avatar">
+                  {{ (admin.firstName[0] || '') + (admin.surname[0] || '') }}
+                </div>
+                <div>
+                  <strong>{{ admin.firstName }} {{ admin.surname }}</strong>
+                </div>
+              </div>
+            </td>
+            <td class="text-muted">{{ admin.email }}</td>
+            <td class="text-muted">{{ admin.createdAt }}</td>
+            <td class="text-center actions-cell">
+              <button class="action-link approve" (click)="approveAdmin(admin)" [disabled]="isLoading">Approve</button>
+              <span class="action-separator">|</span>
+              <button class="action-link reject" (click)="openRejectModal(admin)" [disabled]="isLoading">Reject</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" *ngIf="!isFetching && admins.length > 0">
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>First Name</th>
+            <th>Surname</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Created</th>
+            <th *ngIf="isSuperAdmin" class="text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let admin of admins">
+            <td><strong>{{ admin.firstName }}</strong></td>
+            <td>{{ admin.surname }}</td>
+            <td class="text-muted">{{ admin.email }}</td>
+            <td>
+              <span class="role-badge" [class.superadmin]="admin.role === 'super-admin'">
+                {{ admin.role }}
+              </span>
+            </td>
+            <td class="text-muted">{{ admin.createdAt }}</td>
+            <td *ngIf="isSuperAdmin" class="text-center actions-cell">
+              <button class="action-link edit" (click)="openEditModal(admin)">Edit</button>
+              <span class="action-separator">|</span>
+              <button class="action-link delete" (click)="openDeleteModal(admin)">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div *ngIf="isFetching" class="no-results">Loading admin accounts…</div>
+  <div *ngIf="!isFetching && admins.length === 0 && pendingAdmins.length === 0" class="no-results">
+    No admin accounts found.
+    <span *ngIf="isSuperAdmin"> Click "+ Add Admin" to get started.</span>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showAdminModal && isSuperAdmin" (click)="closeAdminModal()">
+    <div class="modal-container admin-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ isEditing ? 'Edit Admin Account' : 'Add Admin Account' }}</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeAdminModal()"></button>
+      </div>
+
+      <div class="modal-error" *ngIf="errorMessage">
+        {{ errorMessage }}
+      </div>
+
+      <div class="modal-body">
+        <div class="form-section">
+          <div class="form-section-title">Personal Information</div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="admin-first-name">First Name <span class="required">*</span></label>
+              <input id="admin-first-name" name="adminFirstName" class="form-control" [(ngModel)]="adminForm.firstName" placeholder="Juan" (blur)="refreshTempPassword()">
+            </div>
+            <div class="form-group flex-1">
+              <label for="admin-surname">Surname <span class="required">*</span></label>
+              <input id="admin-surname" name="adminSurname" class="form-control" [(ngModel)]="adminForm.surname" placeholder="dela Cruz" (blur)="refreshTempPassword()">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title">Contact Information</div>
+          <div class="form-group">
+            <label for="admin-email">Email Address <span class="required" *ngIf="!isEditing">*</span></label>
+            <input id="admin-email" name="adminEmail" class="form-control" type="email" [(ngModel)]="adminForm.email" placeholder="admin@catour.com" [disabled]="isEditing">
+            <small *ngIf="isEditing" class="field-hint">Email cannot be changed here. Use the Firebase Console to update the Auth email.</small>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <div class="form-section-title"></div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="admin-role">Role</label>
+              <select id="admin-role" name="adminRole" class="form-control" [(ngModel)]="adminForm.role">
+                <option value="admin">Admin</option>
+                <option value="super-admin">Super Admin</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section" *ngIf="!isEditing">
+          <div class="form-section-title">Temporary Password</div>
+          <p class="field-hint field-hint--spaced">
+            Auto-generated from <strong>Surname + random digits</strong>
+            (e.g. <em>DelaCruz4823</em>). The admin must change this on first login.
+          </p>
+          <div class="form-group">
+            <label for="generated-password">Generated Password</label>
+            <div class="input-with-toggle">
+              <input id="generated-password" name="generatedPassword" class="form-control password-input" [type]="showPassword ? 'text' : 'password'" [value]="adminForm.tempPassword" readonly>
+              <button type="button" class="toggle-pw" (click)="showPassword = !showPassword">
+                {{ showPassword ? 'Hide' : 'Show' }}
+              </button>
+            </div>
+            <div class="pw-actions">
+              <button type="button" class="btn-generate" (click)="refreshTempPassword()">Generate Password</button>
+            </div>
+            <small class="field-hint">Share this password with the admin securely.</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeAdminModal()">Cancel</button>
+        <button class="btn-primary" (click)="saveAdmin()" [disabled]="isLoading">
+          {{ isLoading ? 'Saving…' : (isEditing ? 'Save Changes' : 'Create Admin') }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showRejectModal && isSuperAdmin" (click)="closeRejectModal()">
+    <div class="modal-container delete-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Reject Account Request</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeRejectModal()"></button>
+      </div>
+
+      <div class="modal-body delete-body">
+        <p class="delete-message">
+          Reject the request from
+          <strong>{{ adminToReject?.firstName }} {{ adminToReject?.surname }}</strong>?
+        </p>
+        <p class="delete-warning">
+          They will not be able to log in. Their Firebase Auth account will remain;
+          use the Firebase Console to fully remove it if needed.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeRejectModal()">Cancel</button>
+        <button class="btn-danger" (click)="confirmReject()" [disabled]="isLoading">
+          {{ isLoading ? 'Rejecting…' : 'Yes, Reject' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showDeleteModal && isSuperAdmin" (click)="closeDeleteModal()">
+    <div class="modal-container delete-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Delete Admin Account</h3>
+        <button class="modal-close" aria-label="Close" (click)="closeDeleteModal()"></button>
+      </div>
+
+      <div class="modal-body delete-body">
+        <p class="delete-message">
+          Are you sure you want to delete
+          <strong>{{ adminToDelete?.firstName }} {{ adminToDelete?.surname }}</strong>?
+        </p>
+        <p class="delete-warning">
+          This removes their Firestore profile but does <strong>NOT</strong> delete their
+          Firebase Auth login. Use the Firebase Console to remove the Auth account if needed.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeDeleteModal()">Cancel</button>
+        <button class="btn-danger" (click)="confirmDelete()" [disabled]="isLoading">
+          {{ isLoading ? 'Deleting…' : 'Yes, Delete' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</app-admin-layout>

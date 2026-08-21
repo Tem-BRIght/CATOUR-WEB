@@ -1,0 +1,291 @@
+<app-admin-layout [title]="'Dashboard'" [isSuperAdmin]="isSuperAdmin" appPageAccessibility>
+  <div slot="actions">
+    <div class="account-meta" *ngIf="userEmail">
+      <span>{{ userEmail || 'No active account' }}</span>
+    </div>
+  </div>
+
+  <!-- STATS CARDS -->
+      <app-stats-grid [stats]="dashboardStats"></app-stats-grid>
+
+      <!-- DASHBOARD GRID -->
+      <div class="dashboard-grid">
+
+        <!-- Real-Time Monitoring -->
+        <div class="card wide">
+          <div class="card-header">
+            <h4>Real-Time Monitoring</h4>
+            <span class="live-badge">LIVE</span>
+          </div>
+          <div class="map-placeholder">
+            <div id="dashboard-map" class="map-inner"></div>
+          </div>
+          <ul class="activity-list">
+            <li *ngFor="let spot of monitoringSpots" class="activity-item">
+              <span class="activity-dot blue"></span>
+              <span>{{ spot.count | number }} tourists at <strong>{{ spot.label }}</strong></span>
+            </li>
+            <li *ngIf="monitoringSpots.length === 0" class="activity-item">
+              No live data available.
+            </li>
+          </ul>
+        </div>
+
+
+        <!-- ═══════════════════════════════════════════════════════════════
+             PEAK HOURS — click any slot to see which destinations are busy
+             ═══════════════════════════════════════════════════════════════ -->
+        <div class="card peak-hours-card">
+          <div class="card-header">
+            <h4>Peak Hours</h4>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="hint-label">Tap a slot to see destinations</span>
+              <button class="btn-secondary" (click)="toggleShowAllHours()">
+                {{ showAllHours ? 'Show current group' : 'Show all hours' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="peak-hours-graph" *ngIf="peakHours.length > 0; else peakHoursEmpty">
+            <div class="graph-container" [class.single-open]="expandedSlot">
+              <div
+                class="bar-container"
+                *ngFor="let slot of peakHours"
+                [class.expanded]="slot.expanded"
+                [class.hidden]="!showAllHours && slot.group !== visibleGroup"
+                (click)="togglePeakHour(slot, $event)"
+              >
+                <!-- Hour label + crowd badge -->
+                <div class="bar-label-group">
+                  <span class="bar-label">{{ slot.hour }}</span>
+                  <span class="crowd-badge" [attr.data-level]="slot.crowdLevel">
+                    {{ slot.crowdLevel === 'mob' ? 'MOB' :
+                       slot.crowdLevel === 'high' ? 'High' :
+                       slot.crowdLevel === 'moderate' ? 'Mod' : 'Low' }}
+                  </span>
+                </div>
+
+                <!-- Horizontal bar -->
+                <div class="bar-wrapper">
+                  <div
+                    class="bar"
+                    [class.bar--mob]="slot.crowdLevel === 'mob'"
+                    [class.bar--high]="slot.crowdLevel === 'high'"
+                    [class.bar--moderate]="slot.crowdLevel === 'moderate'"
+                    [style.width.%]="(slot.value / peakMax) * 100"
+                  >
+                    <span class="bar-value">{{ slot.value | number }}</span>
+                  </div>
+                </div>
+
+                <!-- ── Destination breakdown panel (accordion) ── -->
+                <div class="destination-breakdown" *ngIf="slot.expanded" [attr.data-placement]="slot.placement">
+                  <p class="breakdown-title">
+                    Destinations at {{ slot.hour }}
+                    <span *ngIf="slot.crowdLevel === 'mob'" class="mob-alert">
+                      Crowd warning — consider redirecting tourists
+                    </span>
+                  </p>
+                  <ul class="breakdown-list">
+                    <li
+                      *ngFor="let dest of slot.destinations"
+                      class="breakdown-item"
+                      [attr.data-level]="dest.crowdLevel"
+                    >
+                      <span class="dest-name">{{ dest.name }}</span>
+                      <span class="dest-tourists">{{ dest.tourists | number }} tourists</span>
+                      <span class="dest-level-badge" [attr.data-level]="dest.crowdLevel">
+                      {{ dest.crowdLevel === 'mob'      ? 'MOB'      :
+                         dest.crowdLevel === 'high'     ? 'High'     :
+                         dest.crowdLevel === 'moderate' ? 'Moderate' : 'Low' }}
+                      </span>
+                    </li>
+                    <li *ngIf="slot.destinations.length === 0" class="breakdown-empty">
+                      No destination data for this slot.
+                    </li>
+                  </ul>
+                </div>
+
+              </div><!-- /.bar-container -->
+            </div><!-- /.graph-container -->
+
+            <div class="graph-footer">
+              <span class="peak-indicator">
+                Peak: {{ peakHours[2]?.hour }} – {{ peakHours[3]?.hour }}
+                ({{ peakHours[2]?.value | number }} tourists)
+              </span>
+            </div>
+          </div>
+          <ng-template #peakHoursEmpty>
+            <div class="peak-hours-empty">
+              <p>No peak hour visitor data is available yet.</p>
+            </div>
+          </ng-template>
+        </div>
+        <!-- /Peak Hours -->
+
+
+        <!-- Tourist Satisfaction -->
+        <div class="card satisfaction-card">
+          <div class="card-header">
+            <h4>Tourist Satisfaction</h4>
+          </div>
+
+          <!-- Loading skeleton -->
+          <div *ngIf="isSatisfactionLoading" class="skeleton-wrapper">
+            <div class="skeleton skeleton-donut"></div>
+            <div class="skeleton skeleton-line"></div>
+            <div class="skeleton skeleton-line short"></div>
+          </div>
+
+          <!-- SVG Donut Chart -->
+          <div *ngIf="!isSatisfactionLoading" class="donut-wrapper">
+            <svg class="donut-svg" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
+              <!-- Background ring -->
+              <circle class="donut-bg" cx="90" cy="90" r="70" />
+              <!-- Coloured segments -->
+              <circle
+                *ngFor="let seg of donutSegments"
+                class="donut-seg"
+                cx="90" cy="90" r="70"
+                [attr.stroke]="seg.color"
+                [attr.stroke-dasharray]="seg.dasharray"
+                [attr.stroke-dashoffset]="seg.dashoffset"
+              />
+              <!-- Centre label -->
+              <text x="90" y="84"  class="donut-center-pct">{{ satisfactionRate }}%</text>
+              <text x="90" y="101" class="donut-center-lbl">satisfied</text>
+            </svg>
+          </div>
+
+          <!-- No-data state -->
+          <p *ngIf="destinationSatisfaction.length === 0" class="sat-empty">
+            No feedback data yet.
+          </p>
+
+
+          <!-- Per-destination breakdown list -->
+          <div class="dest-sat-list" *ngIf="destinationSatisfaction.length > 0">
+            <div class="dest-sat-item" *ngFor="let d of destinationSatisfaction">
+              <div class="dest-sat-row">
+                <span class="dest-sat-dot" [style.background]="d.color"></span>
+                <span class="dest-sat-name" [title]="d.name">{{ d.name }}</span>
+                <span class="dest-sat-pct">{{ d.percent }}%</span>
+              </div>
+              <div class="dest-sat-track">
+                <div class="dest-sat-bar"
+                     [style.width.%]="d.percent"
+                     [style.background]="d.color">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Seasonal Insights — top destinations per Philippine season -->
+        <div class="card wide seasonal-insights-card">
+          <div class="card-header">
+            <h4>Seasonal Insights</h4>
+            <span class="hint-label">Top destinations per season, all years</span>
+          </div>
+
+          <p *ngIf="seasonalGroups.length === 0" class="seasonal-empty">
+            No visit data available yet to compute seasonal trends.
+          </p>
+
+          <div class="seasonal-groups" *ngIf="seasonalGroups.length > 0">
+            <div class="seasonal-group" *ngFor="let group of seasonalGroups">
+              <div class="seasonal-group-header">
+                <div class="seasonal-group-title-block">
+                  <h5 class="seasonal-group-title">Season: {{ group.label }}</h5>
+                  <span class="seasonal-group-hint">{{ group.highlightHint }}</span>
+                </div>
+              </div>
+
+              <div class="seasonal-rank-list" *ngIf="group.topDestinations.length > 0">
+                <div class="seasonal-rank-row" *ngFor="let dest of group.topDestinations; let i = index">
+                  <span class="seasonal-rank-num">#{{ i + 1 }}</span>
+                  <span class="seasonal-rank-name">{{ dest.name }}</span>
+                  <span class="seasonal-rank-count">{{ dest.count | number }} visits</span>
+                </div>
+              </div>
+
+              <p class="seasonal-rank-empty" *ngIf="group.topDestinations.length === 0">
+                No visits recorded for this season yet.
+              </p>
+            </div>
+          </div>
+
+          <!-- ── Calendar-month trend (Jan–Dec, averaged across all years) ── -->
+          <div class="seasonal-monthly">
+            <div class="seasonal-monthly-header">
+              <h5>Average Tourists per Month</h5>
+              <div style="display:flex;gap:12px;align-items:center;">
+                <span class="hint-label">Averaged across all years of data</span>
+                <select (change)="onSeasonalYearChange($event)">
+                  <option value="all">All years</option>
+                  <option *ngFor="let y of seasonalYears" [value]="y">{{ y }}</option>
+                </select>
+              </div>
+            </div>
+
+            <p *ngIf="seasonalInsights.length === 0" class="seasonal-empty">
+              No visit data available yet to compute seasonal trends.
+            </p>
+
+            <div class="seasonal-chart" *ngIf="seasonalInsights.length > 0">
+              <div class="seasonal-bars">
+                <div
+                  class="seasonal-bar-col"
+                  *ngFor="let insight of seasonalInsights"
+                >
+                  <span class="seasonal-avg-label">{{ insight.avgTourists | number }}</span>
+
+                  <div
+                    class="seasonal-bar"
+                    [style.height.px]="insight.heightPx"
+                    [class.seasonal-bar--peak]="insight.heightPx === 150"
+                    [title]="insight.yearsCounted + ' year(s) of data'"
+                  ></div>
+
+                  <span class="seasonal-month-label">{{ insight.month }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="seasonal-footer" *ngIf="seasonalInsights.length > 0">
+              <span class="growth-stat">
+                Peak season:
+                <strong>{{ seasonalPeakMonth }}</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visitor Growth Over Time removed - archived explanation at /docs/visitor-growth-explained.md -->
+
+        <!-- Popular Destinations -->
+        <div class="card">
+          <div class="card-header">
+            <h4>Popular Destinations</h4>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="card-action-btn" routerLink="/destinations">
+                View Destinations
+              </button>
+            </div>
+            
+          </div>
+          <ul class="destination-list">
+            <li *ngFor="let dest of popularDestinations; let i = index" class="popular-dest-item">
+              <span class="pop-rank">#{{ i + 1 }}</span>
+              <span class="pop-name">{{ dest.name }}</span>
+              <span class="pop-count">{{ (dest.scans ?? dest.count) | number }}</span>
+            </li>
+            <li *ngIf="popularDestinations.length === 0">
+              No destinations available.
+            </li>
+          </ul>
+        </div>
+
+      </div><!-- /.dashboard-grid -->
+  </app-admin-layout>

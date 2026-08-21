@@ -1,0 +1,161 @@
+<app-admin-layout [title]="'Tour Guide Scheduling'" [isSuperAdmin]="isSuperAdmin" appPageAccessibility>
+  <div slot="actions">
+    <span class="badge">Total: <strong>{{ totalItems }}</strong></span>
+    <button class="btn-refresh" (click)="loadSession(); loadAvailableSlots();" title="Refresh data">Refresh</button>
+  </div>
+
+  <!-- LOADING INDICATOR -->
+      <div class="loading-indicator" *ngIf="isLoading">
+        <div class="spinner"></div>
+        <span>Loading session...</span>
+      </div>
+
+      <!-- STATS CARDS -->
+      <app-stats-grid [stats]="tourGuideStats" *ngIf="!isLoading"></app-stats-grid>
+
+      <!-- FILTERS -->
+      <app-filter-bar
+        *ngIf="!isLoading"
+        [searchLabel]="'Tour Guide Name'"
+        [searchPlaceholder]="'Enter name...'"
+        [searchText]="filterName"
+        [showStatusFilter]="true"
+        [statusOptions]="['All', 'On-going', 'Completed', 'Cancelled']"
+        [selectedStatus]="filterStatus"
+        (searchChange)="onFilterNameChange($event)"
+        (statusChange)="onFilterStatusChange($event)"
+        (reset)="resetFilters()"
+      ></app-filter-bar>
+
+      <!-- SESSION TABLE -->
+      <div class="table-card" *ngIf="!isLoading">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Session ID</th>
+                <th>Tour Guide</th>
+                <th>Tour Date</th>
+                <th class="text-center">Tourists</th>
+                <th>Status</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="paginatedSession.length === 0">
+                <td colspan="6" class="text-center no-results">No session found.</td>
+              </tr>
+              <tr *ngFor="let session of paginatedSession">
+                <td><span class="session-id">{{ session.id }}</span></td>
+                <td>{{ session.guideName }}</td>
+                <td>{{ session.tourDate }}</td>
+                <td class="text-center">{{ session.tourists }}</td>
+                <td>
+                  <span class="status-badge"
+                        [class.ongoing]="session.status === 'On-going'"
+                        [class.completed]="session.status === 'Completed'"
+                        [class.cancelled]="session.status === 'Cancelled'">
+                    {{ session.status }}
+                  </span>
+                </td>
+                <td class="text-center">
+                  <button class="action-link view" (click)="viewTouristInfo(session)">View</button>
+                  <span class="action-separator">|</span>
+                  <button
+                    class="action-link cancel"
+                    (click)="cancelSession(session.id)"
+                    [disabled]="!canUpdateSession || session.status === 'Cancelled'">
+                    Cancel
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PAGINATION -->
+      <app-pagination
+        *ngIf="!isLoading && totalItems > 0"
+        [totalItems]="totalItems"
+        [itemsPerPage]="itemsPerPage"
+        [currentPage]="currentPage"
+        (pageChange)="changePage($event)"
+      ></app-pagination>
+
+      <!-- AVAILABLE SLOTS SECTION -->
+      <div class="table-card" *ngIf="!isLoading && availableSlots.length > 0">
+        <div class="card-header slot-summary-header">
+          <h4 class="slot-summary-title">Tour Available Slots</h4>
+          <span class="badge-info slot-summary-badge">{{ availableSlots.length }} slots</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Guide</th>
+                <th>Tour Type</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th class="text-center">Spots Left</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let slot of availableSlots">
+                <td>{{ slot.guideName }}</td>
+                <td>{{ slot.tourTypeNames }}</td>
+                <td>{{ slot.date | date:'MMM d, y' }}</td>
+                <td>{{ slot.startTime }} – {{ slot.endTime }}</td>
+                <td class="text-center">{{ slot.availableSpots }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TOURIST INFORMATION MODAL -->
+      <div class="modal-overlay" *ngIf="showTouristModal" (click)="closeModal()">
+        <div class="modal-container tourist-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Tourist Information</h3>
+            <button class="modal-close" aria-label="Close" (click)="closeModal()"></button>
+          </div>
+          <div class="modal-body" *ngIf="selectedTourist">
+            <div class="session-summary">
+              <div class="summary-item">
+                <span class="summary-label">Destination</span>
+                <span class="summary-value">{{ selectedTourist.destination }}</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Tour Date</span>
+                <span class="summary-value">{{ selectedTourist.tourDate }}</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Tour Guide</span>
+                <span class="summary-value">{{ selectedTourist.guideName }}</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Total Tourists</span>
+                <span class="summary-value">{{ selectedTourist.tourists }}</span>
+              </div>
+            </div>
+            <div class="tourist-list-section">
+              <h4>Tourist List ({{ selectedTourist.tourists }} people)</h4>
+              <div class="table-container">
+                <table class="tourist-table">
+                  <thead><tr><th class="tourist-table-index">#</th><th>Name</th><th>Email</th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let tourist of selectedTourist.touristList; let i = index">
+                      <td>{{ i + 1 }}</td>
+                      <td>{{ tourist.name }}</td>
+                      <td>{{ tourist.email }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+  </app-admin-layout>

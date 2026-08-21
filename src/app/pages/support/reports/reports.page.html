@@ -1,0 +1,31 @@
+<app-admin-layout title="Problem Reports" [isSuperAdmin]="isSuperAdmin">
+  <div class="support-container">
+    <h2>Problem Reports</h2>
+    <table class="reports-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>User</th>
+          <th>Details</th>
+          <th>Date</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of reports; let i = index">
+          <td>{{ i + 1 }}</td>
+          <td>{{ r.userName || r.userEmail || 'Unknown' }}</td>
+          <td class="details">{{ r.details || r.message || '' }}</td>
+          <td>{{ createdAtDate(r.createdAt) | date:'medium' }}</td>
+          <td>{{ r.status || 'new' }}</td>
+          <td>
+            <button (click)="setStatus(r, 'in-progress')">In-Progress</button>
+            <button (click)="setStatus(r, 'resolved')">Mark Resolved</button>
+            <button (click)="deleteReport(r)">Delete</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</app-admin-layout>

@@ -1,0 +1,31 @@
+<app-admin-layout title="Support Tickets" [isSuperAdmin]="isSuperAdmin">
+  <div class="support-container">
+    <h2>Support Tickets</h2>
+    <table class="tickets-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>User</th>
+          <th>Message</th>
+          <th>Date</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let t of tickets; let i = index">
+          <td>{{ i + 1 }}</td>
+          <td>{{ t.userName || t.userEmail || 'Unknown' }}</td>
+          <td class="message">{{ t.message || t.details || '' }}</td>
+          <td>{{ createdAtDate(t.createdAt) | date:'medium' }}</td>
+          <td>{{ t.status || 'new' }}</td>
+          <td>
+            <button (click)="setStatus(t, 'in-progress')">In-Progress</button>
+            <button (click)="setStatus(t, 'resolved')">Mark Resolved</button>
+            <button (click)="deleteTicket(t)">Delete</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</app-admin-layout>

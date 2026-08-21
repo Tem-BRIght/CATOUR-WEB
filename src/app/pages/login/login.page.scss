@@ -1,0 +1,324 @@
+ion-content {
+  --background: linear-gradient(
+    to bottom right,
+    #edf5ff,
+    #4a97f5
+  );
+}
+
+/* MAIN LAYOUT */
+.container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  margin: auto 0;
+  padding: 3rem;
+}
+
+/* LOGIN CARD */
+.login-card {
+  width: 650px;
+  background: #ffffff;
+  padding: 2rem;
+  border-radius: 14px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  margin: auto;
+}
+
+.title {
+  text-align: center;
+  font-weight: 700;
+  margin-bottom: 5px;
+  color: #3498db;
+  font-size: 40px;
+}
+
+.subtitle {
+  text-align: center;
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 1.5rem;
+}
+
+ion-item {
+  margin-bottom: 14px;
+  --background: transparent;
+  --border-color: transparent;
+  --highlight-height: 0;
+  --padding-start: 0;
+  --inner-padding-end: 0;
+}
+
+ion-label {
+  color: #333 !important;
+  font-weight: 500 !important;
+  margin-bottom: 5px !important;
+}
+
+ion-input {
+  --background: #f5f5f5;
+  --padding-start: 15px;
+  --padding-end: 15px;
+  --padding-top: 12px;
+  --padding-bottom: 12px;
+  border-radius: 8px;
+  margin-top: 5px;
+}
+
+.options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  margin: 10px 0;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.remember span {
+  color: #666;
+}
+
+.forgot {
+  color: #2f80ff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.login-btn {
+  margin-top: 1rem;
+  --background: #2f80ff;
+  --border-radius: 10px;
+  height: 44px;
+  --box-shadow: none;
+  font-weight: 500;
+}
+
+/* Create account row */
+.create-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #666;
+  margin-top: 0.75rem;
+}
+
+.create-link {
+  color: #2f80ff;
+  cursor: pointer;
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Toggle between login / register */
+.toggle-link {
+  text-align: center;
+  font-size: 12px;
+  color: #666;
+  margin-top: 0.75rem;
+
+  a {
+    color: #2f80ff;
+    cursor: pointer;
+    font-weight: 500;
+    margin-left: 4px;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.secured {
+  text-align: center;
+  font-size: 11px;
+  color: #888;
+  margin-top: 1rem;
+}
+
+/* BRANDING */
+.branding {
+  max-width: 739px;
+  max-height: 391px;
+  color: #0c2c5a;
+  margin: auto;
+}
+
+.branding img {
+  max-width: 100%;
+  height: auto;
+}
+
+.discover {
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #000;
+}
+
+/* ── CREATE ACCOUNT MODAL ──────────────────────────────────────────────────── */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 100;
+  animation: fadeIn 0.2s ease;
+}
+
+.modal-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 101;
+  width: 460px;
+  max-width: calc(100vw - 2rem);
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+  animation: slideUp 0.25s ease;
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.25rem;
+
+    h3 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin: 0;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 16px;
+      color: #999;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background 0.15s;
+
+      &:hover {
+        background: #f0f0f0;
+        color: #333;
+      }
+    }
+  }
+
+  .name-row {
+    display: flex;
+    gap: 12px;
+
+    ion-item {
+      flex: 1;
+    }
+  }
+
+  .modal-subtitle {
+    font-size: 12px;
+    color: #888;
+    margin-bottom: 1.25rem;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 1.25rem;
+
+    .cancel-btn {
+      flex: 0 0 auto;
+      --border-radius: 10px;
+      --color: #666;
+      --border-color: #ddd;
+      height: 44px;
+    }
+
+    .create-btn {
+      flex: 1;
+      --background: #2f80ff;
+      --border-radius: 10px;
+      height: 44px;
+      --box-shadow: none;
+      font-weight: 500;
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translate(-50%, -46%); }
+  to   { opacity: 1; transform: translate(-50%, -50%); }
+}
+/* ── Login error ─────────────────────────────────────────────────────────── */
+
+.login-error {
+  background: #fde8e8;
+  border: 1px solid #f5c6c6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #c0392b;
+  font-size: 13px;
+  margin-bottom: 14px;
+  line-height: 1.5;
+}
+
+/* ── Pending success state inside modal ─────────────────────────────────── */
+
+.pending-success {
+  padding: 2rem 2rem 1.5rem;
+  text-align: center;
+}
+
+.pending-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.pending-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1a1a2e;
+  margin: 0 0 10px;
+}
+
+.pending-desc {
+  font-size: 13px;
+  color: #555;
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+.btn-close-success {
+  margin-top: 16px;
+  background: #2f80ff;
+  color: #fff;
+  border: none;
+  padding: 10px 28px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+
+  &:hover { background: #1a6fef; }
+}

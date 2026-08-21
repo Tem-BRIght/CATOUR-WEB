@@ -1,0 +1,7 @@
+{
+  "name": "Catour-Admin",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "angular-standalone"
+}

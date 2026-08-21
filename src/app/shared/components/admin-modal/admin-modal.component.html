@@ -1,0 +1,21 @@
+<div class="modal-overlay" *ngIf="visible" (click)="onClose()">
+  <div class="modal-container" [ngClass]="size" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ title }}</h3>
+      <button type="button" class="modal-close" aria-label="Close" (click)="onClose()"></button>
+    </div>
+
+    <div class="modal-body">
+      <ng-content></ng-content>
+    </div>
+
+    <div class="modal-footer" *ngIf="showFooter">
+      <button type="button" class="btn-secondary" (click)="onClose()">
+        {{ cancelText }}
+      </button>
+      <button type="button" class="btn-primary" (click)="onConfirm()">
+        {{ confirmText }}
+      </button>
+    </div>
+  </div>
+</div>

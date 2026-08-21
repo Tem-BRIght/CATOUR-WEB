@@ -1,0 +1,1135 @@
+ion-content {
+  --background: #f8f9fa;
+  /* Off-canvas sidebar uses position:fixed + transform:translateX(-100%);
+     without this, some browsers still count it toward the page's
+     scrollable width even though it's visually off-screen, causing
+     unwanted horizontal scroll on mobile/tablet. */
+  overflow-x: hidden;
+}
+
+.app-wrapper {
+  display: flex;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+
+.sidebar {
+  width: 250px;
+  background: #2c3e50;
+  color: #fff;
+  position: fixed;
+  height: 100vh;
+  left: 0;
+  top: 0;
+  overflow-y: auto;
+  z-index: 100;
+}
+
+.sidebar-header {
+  padding: 24px 20px;
+  border-bottom: 1px solid #34495e;
+}
+
+.sidebar-header h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: #ecf0f1;
+}
+
+/* Close (✕) button inside the sidebar — only shown on mobile/tablet, see
+   media queries below. Base rule was missing entirely, so this button had
+   no styling and no default hidden state on desktop. */
+.sidebar-close-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  color: #ecf0f1;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px;
+
+  &:hover {
+    color: #fff;
+  }
+}
+
+.sidebar-menu {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.sidebar-menu li a {
+  display: block;
+  padding: 14px 20px;
+  color: #bdc3c7;
+  text-decoration: none;
+  cursor: pointer;
+  transition: 0.2s;
+  font-size: 14px;
+}
+
+.sidebar-menu li a.active {
+  background: #3498db;
+  font-weight: 600;
+  font-size: large;
+  color: #fff;
+}
+
+.sidebar-section-label {
+  padding: 16px 20px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7f8c8d;
+  pointer-events: none;
+}
+
+
+.sidebar-menu li a:hover {
+  background: #34495e;
+  color: #fff;
+}
+
+.sidebar-menu li.logout {
+  margin-top: 30px;
+  border-top: 1px solid #34495e;
+}
+
+.sidebar-menu li.logout a { color: #e74c3c; }
+.sidebar-menu li.logout a:hover {
+  background: #e74c3c;
+  color: #fff;
+}
+
+/* ── Main content ────────────────────────────────────────────────────────── */
+
+.main-content {
+  flex: 1;
+  margin-left: 250px;
+  padding: 24px;
+  background: #f8f9fa;
+  min-width: 0;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  background: white;
+  padding: 16px 24px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+/* ── Schedule modal ── */
+.schedule-modal {
+  max-width: 600px;
+}
+.slot-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  .form-control { flex: 1; }
+  .btn-remove-slot {
+    background: #e74c3c;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 6px 10px;
+    cursor: pointer;
+    &:hover { background: #c0392b; }
+  }
+}
+.btn-add-slot {
+  background: #27ae60;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  &:hover { background: #1e8449; }
+}
+
+/* ── Top bar action buttons ── */
+.top-bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Dark backdrop shown behind the off-canvas sidebar — mobile/tablet only */
+.sidebar-backdrop {
+  display: none;
+}
+
+.top-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.top-bar h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #2c3e50;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Hamburger toggle — hidden on desktop, shown below the 1024px breakpoint
+   where the sidebar switches to an off-canvas drawer. Base rule (and the
+   bars themselves) were missing entirely, so the icon had no size/shape
+   and showed on every screen width, not just mobile/tablet. */
+.hamburger-btn {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    background: #2c3e50;
+    border-radius: 2px;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
+  &.active {
+    span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+    span:nth-child(2) { opacity: 0; }
+    span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+  }
+
+  &:hover {
+    background: #f0f2f5;
+  }
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.avail-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.btn-primary {
+  background: #3498db;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-primary:hover:not(:disabled) { background: #2980b9; }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.btn-secondary {
+  background: #f8f9fa;
+  color: #2c3e50;
+  border: 1px solid #e0e0e0;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+}
+
+.btn-secondary:hover { background: #e9ecef; }
+
+/* ── Error banner ────────────────────────────────────────────────────────── */
+
+.error-banner {
+  background: #fde8e8;
+  border: 1px solid #f5c6c6;
+  border-radius: 8px;
+  padding: 12px 16px;
+  color: #e74c3c;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.modal-error {
+  background: #fde8e8;
+  border-bottom: 1px solid #f5c6c6;
+  padding: 10px 24px;
+  color: #e74c3c;
+  font-size: 13px;
+}
+
+/* ── Card / table ────────────────────────────────────────────────────────── */
+
+.card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.table-container { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid #e9ecef;
+  font-size: 14px;
+}
+
+th {
+  background: #f8f9fa;
+  font-weight: 600;
+  color: #2c3e50;
+  white-space: nowrap;
+}
+
+.text-center { text-align: center; }
+
+.actions-cell {
+  white-space: nowrap;
+}
+
+/* Guide photo thumbnail */
+.guide-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #dde8f5;
+}
+
+.guide-thumb-placeholder {
+  font-size: 24px;
+  line-height: 36px;
+}
+
+/* Status badges */
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #fde8e8;
+  color: #c0392b;
+}
+
+.status-badge.active {
+  background: #e0f2e9;
+  color: #27ae60;
+}
+
+.avail-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #f0f0f0;
+  color: #555;
+}
+
+.avail-badge.available {
+  background: #e0f2e9;
+  color: #27ae60;
+}
+
+/* Action links */
+.action-link {
+  background: none;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.action-link.assign { color: #8e44ad; }
+.action-link.edit   { color: #27ae60; }
+.action-link.delete { color: #e74c3c; }
+
+.action-separator {
+  color: #e0e0e0;
+  margin: 0 2px;
+}
+
+.no-results {
+  text-align: center;
+  padding: 40px;
+  color: #7f8c8d;
+}
+
+/* ── Modal shell ─────────────────────────────────────────────────────────── */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-container {
+  background: white;
+  border-radius: 16px;
+  width: 90%;
+  max-width: 700px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+}
+
+/* Wider container for the full guide form */
+.guide-modal  { max-width: 660px; }
+.assign-modal { max-width: 580px; }
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e9ecef;
+  flex-shrink: 0;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.modal-header-text h3 {
+  margin: 0 0 2px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #7f8c8d;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 22px;
+  line-height: 1;
+  color: #7f8c8d;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.modal-close:hover { color: #2c3e50; }
+
+.modal-body {
+  padding: 0 24px 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid #e9ecef;
+  flex-shrink: 0;
+}
+
+/* ── Form sections ───────────────────────────────────────────────────────── */
+
+.form-section {
+  padding: 18px 0 4px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.form-section:last-child { border-bottom: none; }
+
+.form-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-icon { font-size: 16px; }
+
+/* ── Form controls ───────────────────────────────────────────────────────── */
+
+.form-group { margin-bottom: 16px; }
+
+.form-group label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #555;
+  margin-bottom: 5px;
+}
+
+.form-control {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #dde3e9;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+  transition: border-color 0.2s;
+  background: #fff;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: #3498db;
+}
+
+.form-control:disabled {
+  background: #f4f6f8;
+  color: #999;
+  cursor: not-allowed;
+}
+
+.required { color: #e74c3c; margin-left: 2px; }
+
+.field-hint {
+  display: block;
+  font-size: 12px;
+  color: #95a5a6;
+  margin-top: 5px;
+}
+
+/* ── Form row (side by side) ─────────────────────────────────────────────── */
+
+.form-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.flex-1 { flex: 1; min-width: 0; }
+
+.age-col { width: 100px; flex-shrink: 0; }
+
+/* ── Address row ─────────────────────────────────────────────────────────── */
+
+.address-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+/* ── Radio group ─────────────────────────────────────────────────────────── */
+
+.radio-group {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.radio-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #444;
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.radio-label input[type="radio"] {
+  accent-color: #3498db;
+  cursor: pointer;
+}
+
+/* ── Password toggle input ───────────────────────────────────────────────── */
+
+.input-with-toggle {
+  display: flex;
+  gap: 0;
+}
+
+.input-with-toggle .form-control {
+  border-radius: 8px 0 0 8px;
+  flex: 1;
+}
+
+.toggle-pw {
+  padding: 9px 14px;
+  background: #f0f4f8;
+  border: 1px solid #dde3e9;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  font-size: 13px;
+  color: #555;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toggle-pw:hover { background: #e5edf5; }
+
+/* ── Photo upload ────────────────────────────────────────────────────────── */
+
+.photo-upload-row {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.drop-zone {
+  flex: 1;
+  border: 2px dashed #c5d0da;
+  border-radius: 12px;
+  padding: 28px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  background: #fafcff;
+}
+
+.drop-zone:hover { background: #f0f6fc; border-color: #3498db; }
+
+.drop-icon { font-size: 32px; color: #95a5a6; display: block; margin-bottom: 8px; }
+
+.drop-zone p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: #7f8c8d;
+}
+
+.drop-or {
+  font-size: 12px;
+  color: #bbb;
+  margin: 6px 0 !important;
+}
+
+.btn-upload {
+  background: #3498db;
+  color: #fff;
+  border: none;
+  padding: 7px 18px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.btn-upload:hover { background: #2980b9; }
+
+.photo-preview {
+  width: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.photo-preview img {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #dde8f5;
+}
+
+.preview-placeholder {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #ecf0f1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36px;
+}
+
+.preview-label {
+  font-size: 12px;
+  color: #95a5a6;
+  margin: 0;
+}
+
+/* ── Destination checklist (assign modal) ────────────────────────────────── */
+
+.assign-hint {
+  font-size: 13px;
+  color: #7f8c8d;
+  margin: 0 0 12px;
+}
+
+.empty-hint {
+  font-size: 13px;
+  color: #95a5a6;
+  background: #f8f9fa;
+  border: 1px dashed #d5d8dc;
+  border-radius: 8px;
+  padding: 12px 14px;
+  text-align: center;
+}
+
+.dest-checklist {
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+  overflow: hidden;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.dest-check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+  transition: background 0.15s;
+}
+
+.dest-check-row:last-child { border-bottom: none; }
+.dest-check-row:hover      { background: #f4f9fd; }
+.dest-check-row.selected   { background: #f0eaf8; }
+
+.dest-check-row .check-box {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #d0d0d0;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: white;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.dest-check-row.selected .check-box {
+  border-color: #3498db;
+  background: #3498db;
+}
+
+.dest-info { flex: 1; }
+.dest-info strong { font-size: 14px; color: #2c3e50; font-weight: 500; }
+
+.dest-badge {
+  font-size: 11px;
+  font-weight: 600;
+  background: #e1f0fa;
+  color: #3498db;
+  border: 1px solid #b7dff7;
+  border-radius: 20px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.check-mark {
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.selection-count {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #3498db;
+  text-align: right;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE — TABLET & MOBILE
+   Sidebar becomes an off-canvas panel triggered by the hamburger button.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Tablet (≤1024px): off-canvas nav ──────────────────────────────────── */
+@media (max-width: 1024px) {
+  .hamburger-btn {
+    display: flex;
+  }
+
+  .sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.28s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25);
+
+    &.open {
+      transform: translateX(0);
+    }
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 90;
+    animation: fade-in 0.2s ease;
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 16px;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ── Mobile (≤768px): single-column ────────────────────────────────────── */
+@media (max-width: 768px) {
+  .top-bar {
+    padding: 14px 16px;
+  }
+
+  .top-bar h2 {
+    font-size: 1.2rem;
+  }
+
+  .form-row      { flex-direction: column; }
+  .address-row   { grid-template-columns: 1fr 1fr; }
+  .photo-upload-row { flex-direction: column; }
+  .age-col       { width: 100%; }
+}
+
+/* ── Small mobile (≤480px) ─────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .sidebar {
+    width: 82%;
+    max-width: 280px;
+  }
+}
+
+/* ── Design-match additions ──────────────────────────────────────────────── */
+
+/* Coloured section-icon badges matching the design screenshot */
+.section-icon--person,
+.section-icon--phone,
+.section-icon--globe,
+.section-icon--photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.section-icon--person {
+  background: #dce8fa;
+  &::before { content: '👤'; font-size: 13px; }
+}
+
+.section-icon--phone {
+  background: #d5f0e8;
+  &::before { content: '📞'; font-size: 13px; }
+}
+
+.section-icon--globe {
+  background: #dce8fa;
+  &::before { content: '🌐'; font-size: 13px; }
+}
+
+.section-icon--photo {
+  background: #dce8fa;
+  &::before { content: '🖼'; font-size: 13px; }
+}
+
+/* Full Name + Age row: Last name | First name | Age block */
+.name-age-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+
+  .form-control { margin-bottom: 0; }
+
+  .age-block {
+    display: flex;
+    flex-direction: column;
+    width: 90px;
+    flex-shrink: 0;
+  }
+
+  .age-label {
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 4px;
+    font-weight: 500;
+  }
+
+  .age-input { width: 100%; }
+}
+
+/* Nationality + Address dropdowns: chevron via wrapper */
+.select-wrapper {
+  position: relative;
+  flex: 1;
+
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 32px;
+    width: 100%;
+  }
+
+  &::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 5px solid transparent;
+    border-top-color: #7f8c8d;
+    border-bottom: none;
+    margin-top: 3px;
+  }
+}
+
+/* Address row: three selects side by side */
+.address-row {
+  display: flex;
+  gap: 10px;
+
+  .select-wrapper { flex: 1; }
+}
+
+/* Larger circular photo preview to match design */
+.preview-circle {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #ecf0f1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #dde8f5;
+  flex-shrink: 0;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .preview-svg-placeholder {
+    width: 80px;
+    height: 80px;
+  }
+}
+
+/* Cloud upload icon in drop zone */
+.drop-cloud-icon {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+
+  svg { display: block; }
+}
+
+.drop-text {
+  font-size: 13px;
+  color: #7f8c8d;
+  margin: 0 0 2px;
+}
+
+/* Modal wider to fit the design */
+.guide-modal {
+  max-width: 700px;
+  width: 96%;
+}
+
+@media (max-width: 600px) {
+  .name-age-row { flex-direction: column; .age-block { width: 100%; } }
+  .address-row  { flex-direction: column; }
+}
+/* ── Availability Slots (inside Assign modal) ────────────────────────────── */
+
+.availability-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e8edf2;
+}
+
+.availability-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin-bottom: 4px;
+  .avail-icon { font-size: 16px; }
+}
+
+/* Input row: date + start + end + button */
+.avail-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+
+  .avail-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .avail-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+}
+
+.btn-add-slot {
+  background: #27ae60;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  align-self: flex-end;
+  transition: background 0.2s;
+  &:hover { background: #219150; }
+}
+
+/* List of added slots */
+.avail-slots-list {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.avail-slot-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background: #f0faf4;
+  border: 1px solid #a9dfbf;
+  border-radius: 8px;
+  font-size: 13px;
+
+  .slot-icon  { font-size: 15px; flex-shrink: 0; }
+  .slot-date  { font-weight: 600; color: #2c3e50; min-width: 90px; }
+  .slot-time  { color: #555; }
+  .slot-duration {
+    color: #27ae60;
+    font-size: 12px;
+    background: #d5f5e3;
+    padding: 2px 7px;
+    border-radius: 10px;
+  }
+  .slot-remove {
+    margin-left: auto;
+    background: none;
+    border: none;
+    font-size: 18px;
+    color: #c0392b;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0 4px;
+    &:hover { color: #922b21; }
+  }
+}
+
+.avail-empty-hint {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #95a5a6;
+  font-style: italic;
+}
+
+@media (max-width: 600px) {
+  .avail-input-row { flex-direction: column; .btn-add-slot { width: 100%; } }
+}
+
+/* ── Assign modal two‑column layout ───────────────────────────────────── */
+.assign-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+
+.assign-column {
+  .column-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #2c3e50;
+    margin: 0 0 12px 0;
+    border-bottom: 2px solid #3498db;
+    padding-bottom: 6px;
+  }
+}
+
+@media (max-width: 768px) {
+  .assign-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

@@ -1,0 +1,500 @@
+<app-admin-layout [title]="'Feedback & Ratings'" [isSuperAdmin]="isSuperAdmin">
+  <div slot="actions">
+    <button type="button" class="btn-export-outline" (click)="exportData()">Export Data</button>
+    <button type="button" class="btn-export" (click)="generateExcelReport()" [disabled]="isGeneratingReport">{{ isGeneratingReport ? 'Generating…' : 'Generate Report' }}</button>
+  </div>
+
+      <!-- Error banner (loading is now shown inline in the top-bar) -->
+      <div *ngIf="errorMessage" class="error-banner">{{ errorMessage }}</div>
+
+      <!-- FEEDBACK TYPE TABS -->
+      <div class="feedback-tabs">
+        <button
+          type="button"
+          class="feedback-tab"
+          [class.active]="activeTab === 'destination'"
+          (click)="setActiveTab('destination')"
+        >
+          Destination Feedback
+          <span class="tab-count">{{ totalItems }}</span>
+        </button>
+        <button
+          type="button"
+          class="feedback-tab"
+          [class.active]="activeTab === 'guide'"
+          (click)="setActiveTab('guide')"
+        >
+          Tour Guide Feedback
+          <span class="tab-count">{{ guideTotalItems }}</span>
+        </button>
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <!-- DESTINATION FEEDBACK -->
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <ng-container *ngIf="activeTab === 'destination'">
+
+      <!-- SUMMARY CARDS -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Overall Rating</span>
+            <span class="stat-number">{{ overallRating }}</span>
+            <span class="stat-sub">{{ totalReviews }} reviews</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Top Rated</span>
+            <span class="stat-number">{{ topRatedDestination }}</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Most Reviewed</span>
+            <span class="stat-number">{{ mostReviewedSpot }}</span>
+            <span class="stat-sub">{{ mostReviewedCount }} reviews</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Satisfaction</span>
+            <span class="stat-number">{{ satisfactionRate }}%</span>
+            <span class="stat-sub positive">4–5 reviews</span>
+          </div>
+        </div>
+      </div>
+
+      <app-pagination
+        [totalItems]="totalItems"
+        [itemsPerPage]="itemsPerPage"
+        [currentPage]="currentPage"
+        (pageChange)="changePage($event)"
+      ></app-pagination>
+
+      <!-- FILTERS -->
+      <div class="filters-card">
+        <h4>Filter Reviews</h4>
+        <div class="filters-grid">
+          <div class="filter-group">
+            <label for="filter-destination">Destination</label>
+            <input
+              id="filter-destination"
+              class="filter-input"
+              type="text"
+              placeholder="Search destination…"
+              [(ngModel)]="filterDestination"
+              (ngModelChange)="applyFilters()"
+            />
+          </div>
+          <div class="filter-group">
+            <label for="filter-rating">Minimum Rating</label>
+            <select id="filter-rating" class="filter-input" [(ngModel)]="filterRating" (ngModelChange)="applyFilters()">
+              <option value="">All ratings</option>
+              <option value="5">5 only</option>
+              <option value="4">4 and above</option>
+              <option value="3">3 and above</option>
+              <option value="2">2 and above</option>
+              <option value="1">1 and above</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button class="btn-reset" (click)="resetFilters()">Reset Filters</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- POPULAR SPOTS -->
+      <div class="card">
+        <div class="card-header">
+          <h4>Popular Tourist Spots</h4>
+          <span class="badge-info">{{ popularSpots.length }} destinations</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Destination</th>
+                <th>Rating</th>
+                <th>Reviews</th>
+                <th>Satisfaction</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let spot of popularSpots">
+                <td><span class="rank">#{{ spot.rank }}</span></td>
+                <td>{{ spot.name }}</td>
+                <td>
+                  <span class="rating-stars">{{ spot.rating }}</span>
+                </td>
+                <td>{{ spot.reviews }}</td>
+                <td><span class="badge-success">{{ (spot.rating / 5) * 100 | number:'1.0-0' }}%</span></td>
+              </tr>
+              <tr *ngIf="popularSpots.length === 0 && !isFetching">
+                <td colspan="5" class="empty-state-cell">
+                  No review data yet.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- FEEDBACK TABLE -->
+      <div class="card">
+        <div class="card-header">
+          <h4>Recent Feedback</h4>
+          <span class="badge-info">{{ totalItems }} feedback entries</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Tourist</th>
+                <th>Destination</th>
+                <th>Rating</th>
+                <th>Feel</th>
+                <th>Date</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let review of paginatedReviews">
+                <td>{{ review.name }}</td>
+                <td>{{ review.destination }}</td>
+                <td>
+                  <span class="rating-stars">{{ review.rating }}</span>
+                </td>
+                <td class="feel-cell">{{ review.feeling || '—' }}</td>
+                <td>{{ review.date }}</td>
+                <td class="text-center">
+                  <button class="action-link view" (click)="viewFeedback(review)">View</button>
+                  <span *ngIf="canDeleteFeedback" class="action-separator">|</span>
+                  <button *ngIf="canDeleteFeedback" class="action-link delete" (click)="deleteFeedback(review.id)">Delete</button>
+                </td>
+              </tr>
+              <tr *ngIf="paginatedReviews.length === 0 && !isFetching">
+                <td colspan="6" class="empty-state-cell">
+                  No reviews found.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      </ng-container><!-- /activeTab === 'destination' -->
+
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <!-- TOUR GUIDE FEEDBACK (from QR-scan flow, collection: 'feedback') -->
+      <!-- ═══════════════════════════════════════════════════════════════ -->
+      <ng-container *ngIf="activeTab === 'guide'">
+
+      <!-- GUIDE FEEDBACK SUMMARY -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Guide Overall Rating</span>
+            <span class="stat-number">{{ overallGuideRating }}</span>
+            <span class="stat-sub">{{ totalGuideFeedback }} reviews</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-details">
+            <span class="stat-label">Top Rated Guide</span>
+            <span class="stat-number">{{ topRatedGuide }}</span>
+            <span class="stat-sub">{{ topRatedGuideScore }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- POPULAR GUIDES -->
+      <div class="card">
+        <div class="card-header">
+          <h4>Top Rated Tour Guides</h4>
+          <span class="badge-info">{{ popularGuides.length }} guides</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Guide</th>
+                <th>Rating</th>
+                <th>Reviews</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let guide of popularGuides">
+                <td><span class="rank">#{{ guide.rank }}</span></td>
+                <td>{{ guide.name }}</td>
+                <td>
+                  <span class="rating-stars">{{ guide.rating }}</span>
+                </td>
+                <td>{{ guide.reviews }}</td>
+              </tr>
+              <tr *ngIf="popularGuides.length === 0">
+                <td colspan="4" class="empty-state-cell">
+                  No tour guide feedback yet.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- GUIDE FEEDBACK FILTERS -->
+      <div class="filters-card">
+        <h4>Filter Tour Guide Feedback</h4>
+        <div class="filters-grid">
+          <div class="filter-group">
+            <label for="filter-guide-name">Guide Name</label>
+            <input
+              id="filter-guide-name"
+              class="filter-input"
+              type="text"
+              placeholder="Search guide…"
+              [(ngModel)]="filterGuideName"
+              (ngModelChange)="applyGuideFilters()"
+            />
+          </div>
+          <div class="filter-group">
+            <label for="filter-guide-rating">Minimum Rating</label>
+            <select id="filter-guide-rating" class="filter-input" [(ngModel)]="filterGuideRating" (ngModelChange)="applyGuideFilters()">
+              <option value="">All ratings</option>
+              <option value="5">5 only</option>
+              <option value="4">4 and above</option>
+              <option value="3">3 and above</option>
+              <option value="2">2 and above</option>
+              <option value="1">1 and above</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button class="btn-reset" (click)="resetGuideFilters()">Reset Filters</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GUIDE FEEDBACK TABLE -->
+      <div class="card">
+        <div class="card-header">
+          <h4>Tour Guide Feedback</h4>
+          <span class="badge-info">{{ guideTotalItems }} feedback entries</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Tourist</th>
+                <th>Guide</th>
+                <th>Destination</th>
+                <th>Rating</th>
+                <th>Date</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let fb of paginatedGuideFeedback">
+                <td>{{ fb.touristName }}</td>
+                <td>{{ fb.guideName }}</td>
+                <td>{{ fb.destinationName }}</td>
+                <td>
+                  <span class="rating-stars">{{ fb.rating }}</span>
+                </td>
+                <td>{{ fb.date }}</td>
+                <td class="text-center">
+                  <button class="action-link view" (click)="viewGuideFeedback(fb)">View</button>
+                  <span *ngIf="canDeleteFeedback" class="action-separator">|</span>
+                  <button *ngIf="canDeleteFeedback" class="action-link delete" (click)="deleteGuideFeedback(fb.id)">Delete</button>
+                </td>
+              </tr>
+              <tr *ngIf="paginatedGuideFeedback.length === 0">
+                <td colspan="6" class="empty-state-cell">
+                  No tour guide feedback found.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- GUIDE FEEDBACK PAGINATION -->
+        <div class="pagination" *ngIf="guideTotalItems > guideItemsPerPage">
+          <span class="pagination-info">
+            Showing {{ (guideCurrentPage-1)*guideItemsPerPage + 1 }} –
+            {{ guideCurrentPage*guideItemsPerPage > guideTotalItems ? guideTotalItems : guideCurrentPage*guideItemsPerPage }}
+            of {{ guideTotalItems }}
+          </span>
+          <div class="pagination-controls">
+            <button class="page-btn" (click)="guidePreviousPage()" [disabled]="guideCurrentPage === 1">‹ Prev</button>
+            <button
+              class="page-btn"
+              *ngFor="let page of getGuidePageArray()"
+              (click)="guideChangePage(page)"
+              [class.active]="guideCurrentPage === page"
+            >{{ page }}</button>
+            <button class="page-btn" (click)="guideNextPage()" [disabled]="guideCurrentPage === guideTotalPages">Next ›</button>
+          </div>
+        </div>
+      </div>
+
+      </ng-container><!-- /activeTab === 'guide' -->
+
+      <!-- GUIDE FEEDBACK MODAL -->
+      <div class="modal-overlay" *ngIf="showGuideFeedbackModal" (click)="closeGuideModal()">
+        <div class="modal-container feedback-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Tour Guide Feedback Details</h3>
+            <button class="modal-close" aria-label="Close" (click)="closeGuideModal()"></button>
+          </div>
+
+          <div class="modal-body" *ngIf="selectedGuideFeedback">
+            <div class="rating-display">
+              <div class="rating-label">Overall Rating</div>
+              <div class="rating-stars-large">
+                <span class="rating-value">{{ selectedGuideFeedback.rating }}/5</span>
+              </div>
+            </div>
+
+            <div class="comment-section" *ngIf="selectedGuideFeedback.categoryRatings">
+              <div class="comment-label">Category Ratings</div>
+              <div class="comment-box">
+                <div>Knowledge: {{ selectedGuideFeedback.categoryRatings.knowledge || '—' }}</div>
+                <div>Friendliness: {{ selectedGuideFeedback.categoryRatings.friendliness || '—' }}</div>
+                <div>Punctuality: {{ selectedGuideFeedback.categoryRatings.punctuality || '—' }}</div>
+                <div>Communication: {{ selectedGuideFeedback.categoryRatings.communication || '—' }}</div>
+              </div>
+            </div>
+
+            <div class="comment-section" *ngIf="selectedGuideFeedback.comment">
+              <div class="comment-label">Comment</div>
+              <div class="comment-box">"{{ selectedGuideFeedback.comment }}"</div>
+            </div>
+
+            <div class="metadata">
+              <div class="metadata-item">
+                <span class="metadata-label">Tourist:</span>
+                <span class="metadata-value">{{ selectedGuideFeedback.touristName }}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Guide:</span>
+                <span class="metadata-value">{{ selectedGuideFeedback.guideName }}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Destination:</span>
+                <span class="metadata-value">{{ selectedGuideFeedback.destinationName }}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Submitted:</span>
+                <span class="metadata-value">{{ selectedGuideFeedback.date }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button class="btn-close" (click)="closeGuideModal()">Close</button>
+            <button
+              *ngIf="canDeleteFeedback && selectedGuideFeedback"
+              class="btn-delete"
+              (click)="deleteGuideFeedback(selectedGuideFeedback.id)"
+            >Delete</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW FEEDBACK MODAL -->
+      <div class="modal-overlay" *ngIf="showFeedbackModal" (click)="closeModal()">
+        <div class="modal-container feedback-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Feedback Details</h3>
+            <button class="modal-close" aria-label="Close" (click)="closeModal()"></button>
+          </div>
+
+          <div class="modal-body" *ngIf="selectedFeedback">
+
+          <!-- Destination banner -->
+          <div class="destination-image">
+            <img
+              *ngIf="getDestinationImage(selectedFeedback.destId)"
+              [src]="getDestinationImage(selectedFeedback.destId)"
+              alt="{{ selectedFeedback.destination }}"
+              class="dest-banner-img"
+            />
+            <div class="image-placeholder" *ngIf="!getDestinationImage(selectedFeedback.destId)">
+              <span>{{ selectedFeedback.destination }}</span>
+            </div>
+          </div>
+
+            <!-- Rating -->
+            <div class="rating-display">
+              <div class="rating-label">Rating</div>
+              <div class="rating-stars-large">
+                <span class="rating-value">{{ selectedFeedback.rating }}/5</span>
+              </div>
+            </div>
+
+            <!-- Feeling (title) -->
+            <div *ngIf="selectedFeedback.feeling" class="comment-section">
+              <div class="comment-label">Summary</div>
+              <div class="comment-box feel-display">{{ selectedFeedback.feeling }}</div>
+            </div>
+
+            <!-- Full review text -->
+            <div *ngIf="selectedFeedback.comment" class="comment-section">
+              <div class="comment-label">Full Review</div>
+              <div class="comment-box">"{{ selectedFeedback.comment }}"</div>
+            </div>
+
+            <!-- Photos -->
+            <div *ngIf="selectedFeedback.photos && selectedFeedback.photos.length > 0" class="photos-section">
+              <div class="comment-label">Photos ({{ selectedFeedback.photos.length }})</div>
+              <div class="photos-grid">
+                <img
+                  *ngFor="let photo of selectedFeedback.photos"
+                  [src]="photo"
+                  class="review-photo"
+                  alt="Review photo"
+                />
+              </div>
+            </div>
+
+            <!-- Metadata -->
+            <div class="metadata">
+              <div class="metadata-item">
+                <span class="metadata-label">Tourist:</span>
+                <span class="metadata-value">{{ selectedFeedback.name }}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Destination:</span>
+                <span class="metadata-value">{{ selectedFeedback.destination }}</span>
+              </div>
+              <div class="metadata-item" *ngIf="selectedFeedback.visitDate">
+                <span class="metadata-label">Visited:</span>
+                <span class="metadata-value">{{ selectedFeedback.visitDate }}</span>
+              </div>
+              <div class="metadata-item" *ngIf="selectedFeedback.companion">
+                <span class="metadata-label">Went with:</span>
+                <span class="metadata-value">{{ selectedFeedback.companion }}</span>
+              </div>
+              <div class="metadata-item" *ngIf="selectedFeedback.duration">
+                <span class="metadata-label">Duration:</span>
+                <span class="metadata-value">{{ selectedFeedback.duration }}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Submitted:</span>
+                <span class="metadata-value">{{ selectedFeedback.date }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button class="btn-close" (click)="closeModal()">Close</button>
+            <button
+              *ngIf="canDeleteFeedback && selectedFeedback"
+              class="btn-delete"
+              (click)="deleteFeedback(selectedFeedback.id)"
+            >Delete</button>
+          </div>
+        </div>
+      </div>
+</app-admin-layout>

@@ -1,0 +1,205 @@
+<app-admin-layout [title]="'Destinations'" [isSuperAdmin]="isSuperAdmin" appPageAccessibility>
+  <div slot="actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <button class="btn-primary" type="button" (click)="openCreateModal()" [disabled]="!canCreate">+ Add Destination</button>
+    <button class="btn-secondary" type="button" (click)="openTourTypeModal()" [disabled]="!canCreate">Type Tour</button>
+  </div>
+
+  <div class="error-banner" *ngIf="errorMessage">
+    {{ errorMessage }}
+  </div>
+
+  <app-stats-grid [stats]="stats"></app-stats-grid>
+
+  <app-filter-bar
+    [searchLabel]="'Search Contents'"
+    [searchPlaceholder]="'Search by title, location, or description...'"
+    [searchText]="searchTerm"
+    [showStatusFilter]="false"
+    (searchChange)="searchTerm = $event; applyFilters()"
+    (reset)="resetFilters()"
+  ></app-filter-bar>
+
+  <div class="card destinations-card" *ngIf="!isFetching; else loading">
+    <div class="card-header">
+      <h4>Destinations</h4>
+      <span class="badge-info">{{ filteredDestinations.length }} locations</span>
+    </div>
+
+    <div class="destination-grid">
+      <article class="destination-card" *ngFor="let destination of paginatedDestinations">
+        <div class="card-image-wrap">
+          <img [src]="destination.imageUrl" [alt]="destination.name" />
+          <span
+            class="status-badge"
+            [class.published]="destination.status === 'published' && !destination.tempStatus"
+            [class.draft]="destination.status === 'draft' && !destination.tempStatus"
+            [class.closed]="destination.tempStatus === 'Temporarily Closed'"
+          >
+            {{ destination.tempStatus || (destination.status | titlecase) }}
+          </span>
+          <span class="rank-badge" *ngIf="getRank(destination.name)">#{{ getRank(destination.name) }}</span>
+        </div>
+
+        <div class="card-body">
+          <h4>{{ destination.name }}</h4>
+          <p>{{ destination.shortDescription }}</p>
+
+          <div class="card-meta">
+            <span>{{ destination.category }}</span>
+            <span>{{ destination.address }}</span>
+          </div>
+
+          <div class="card-footer">
+            <span class="created-date">Created {{ destination.createdAt }}</span>
+            <div class="action-links">
+              <button type="button" class="action-link view" (click)="viewDestination(destination)">View</button>
+              <span class="separator">|</span>
+              <button type="button" class="action-link edit" (click)="openEditModal(destination)" [disabled]="!canUpdate">Edit</button>
+              <span class="separator">|</span>
+              <button type="button" class="action-link delete" (click)="confirmDelete(destination)" [disabled]="!canDelete">Delete</button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <div class="empty-state" *ngIf="filteredDestinations.length === 0">
+        No destinations match your search.
+      </div>
+    </div>
+    <div class="pagination" *ngIf="totalPages > 1">
+      <button class="page-btn" type="button" (click)="changePage(currentPage - 1)" [disabled]="currentPage === 1">Prev</button>
+      <button class="page-btn" type="button" *ngFor="let page of pages" (click)="changePage(page)" [class.active]="page === currentPage">{{ page }}</button>
+      <button class="page-btn" type="button" (click)="changePage(currentPage + 1)" [disabled]="currentPage === totalPages">Next</button>
+    </div>
+  </div>
+
+  <ng-template #loading>
+    <div class="loading-state">Loading destination content…</div>
+  </ng-template>
+
+  <div class="modal-overlay" *ngIf="showContentModal" (click)="closeModal()">
+    <div class="destination-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ isEditing ? 'Edit Destination' : (selectedDestination ? 'View Destination' : 'Add Destination') }}</h3>
+        <button class="modal-close" type="button" (click)="closeModal()">×</button>
+      </div>
+
+      <div class="modal-body destination-form" *ngIf="!selectedDestination || isEditing">
+        <h4 class="form-section-title">Basic Information</h4>
+        <div class="form-grid">
+          <label class="full-width">Title *<input class="form-control" [(ngModel)]="form.name" name="name" placeholder="Enter destination title"></label>
+          <label class="full-width">Short Description<textarea class="form-control" rows="3" [(ngModel)]="form.shortDescription" name="shortDescription" placeholder="Brief description (appears in cards)"></textarea></label>
+          <label class="full-width">Full Description<textarea class="form-control" rows="6" [(ngModel)]="form.fullDescription" name="fullDescription" placeholder="Detailed description..."></textarea></label>
+        </div>
+
+        <h4 class="form-section-title">Location &amp; Hours</h4>
+        <div class="form-grid">
+          <label class="full-width">Location / Address<input class="form-control" [(ngModel)]="form.address" name="address" placeholder="Address or landmark"></label>
+          <div class="full-width location-picker">
+            <label>Pick exact location on map</label>
+            <div id="destination-map" class="destination-map"></div>
+            <small *ngIf="form.locationCoords">Selected: {{ form.locationCoords.lat | number:'1.4-4' }}, {{ form.locationCoords.lng | number:'1.4-4' }}</small>
+            <small *ngIf="!form.locationCoords">Click the map to place a destination marker.</small>
+          </div>
+          <label>Hours of Operation<input class="form-control" [(ngModel)]="form.hours" name="hours" placeholder="Open 8:00 AM - 6:00 PM daily"></label>
+          <label>Entrance Fee<input class="form-control" [(ngModel)]="form.entranceFee" name="entranceFee" placeholder="FREE, ₱50, ₱100"></label>
+        </div>
+
+        <h4 class="form-section-title">Contact Information</h4>
+        <div class="form-grid">
+          <label>Contact Number<input class="form-control" [(ngModel)]="form.contactNumber" name="contactNumber" placeholder="(02) 1234-5678"></label>
+          <label>Website<input class="form-control" type="url" [(ngModel)]="form.website" name="website" placeholder="www.example.com"></label>
+        </div>
+
+        <h4 class="form-section-title">Amenities &amp; Options</h4>
+        <fieldset class="good-for"><legend>Good For</legend><label *ngFor="let option of goodForOptions"><input type="checkbox" [checked]="form.goodFor?.includes(option)" (change)="toggleGoodFor(option)"> {{ option }}</label></fieldset>
+        <div class="form-grid option-grid">
+          <label>Parking<select class="form-control" [(ngModel)]="form.parking" name="parking"><option *ngFor="let option of parkingOptions" [value]="option">{{ option }}</option></select></label>
+          <label>Category<input class="form-control" [(ngModel)]="form.category" name="category" placeholder="General"></label>
+        </div>
+        <fieldset class="tour-types"><legend>Tour Type</legend>
+          <p class="field-hint" *ngIf="allTourTypes.length === 0">No tour types are available yet.</p>
+          <label class="tour-type-option" *ngFor="let type of allTourTypes">
+            <input type="checkbox" [checked]="form.tourTypeIds?.includes(type.id)" (change)="selectTourType(type.id)">
+            <span>{{ type.name }}</span>
+          </label>
+          <button class="clear-type" type="button" *ngIf="form.tourTypeIds?.length" (click)="form.tourTypeIds = []">Clear types</button>
+        </fieldset>
+
+        <h4 class="form-section-title">Media</h4>
+        <div class="image-upload-area">
+          <div class="image-preview" *ngIf="form.imageUrl"><img [src]="form.imageUrl" alt="Destination preview"><button type="button" class="remove-image" (click)="removeImage()">×</button></div>
+          <label class="upload-placeholder" *ngIf="!form.imageUrl">Click to upload image<input type="file" accept="image/*" (change)="onImageSelected($event)"><small>JPG, PNG or GIF</small></label>
+        </div>
+
+        <h4 class="form-section-title">Publishing Settings</h4>
+        <label>Status<select class="form-control" [(ngModel)]="form.status" name="status"><option value="published">Published</option><option value="draft">Draft</option></select></label>
+      </div>
+
+      <div class="modal-body view-mode" *ngIf="selectedDestination && !isEditing">
+        <img class="view-image" [src]="selectedDestination.imageUrl" [alt]="selectedDestination.name">
+        <div class="view-title"><h2>{{ selectedDestination.name }}</h2><div class="view-meta"><span>Created: {{ selectedDestination.createdAt }}</span><span>Updated: {{ selectedDestination.updatedAt }}</span></div></div>
+        <div class="view-section"><h4>Location</h4><p>{{ selectedDestination.address }}</p></div>
+        <div class="view-section"><h4>Short Description</h4><p>{{ selectedDestination.shortDescription }}</p></div>
+        <div class="view-section"><h4>Full Description</h4><p>{{ selectedDestination.fullDescription }}</p></div>
+        <div class="view-details"><span><strong>Hours</strong>{{ selectedDestination.hours || 'Hours not set' }}</span><span><strong>Entrance Fee</strong>{{ selectedDestination.entranceFee || 'No fee listed' }}</span><span><strong>Parking</strong>{{ selectedDestination.parking }}</span><span><strong>Contact</strong>{{ selectedDestination.contactNumber || 'Not provided' }}</span><span><strong>Tour Type</strong>{{ getTourTypeNames(selectedDestination.tourTypeIds).join(', ') || 'Not assigned' }}</span></div>
+        <div class="qr-section"><div class="qr-section-header"><h4>QR Code</h4><span class="qr-hint">Scan to open destination details</span></div><div class="qr-body"><div class="qr-canvas-wrap"><canvas id="qr-canvas"></canvas><span *ngIf="!qrCodeDataUrl">Generating QR...</span></div><button class="btn-download-qr" type="button" (click)="downloadQrCode(selectedDestination.name)" [disabled]="!qrCodeDataUrl">Download QR Code</button></div></div>
+        <div class="view-section" *ngIf="selectedDestination.goodFor?.length"><h4>Good For</h4><div class="tags-container"><span class="tag" *ngFor="let item of selectedDestination.goodFor">{{ item }}</span></div></div>
+        <p class="close-reason" *ngIf="selectedDestination.closeReason">Reason: {{ selectedDestination.closeReason }}</p>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" type="button" (click)="closeModal()">Close</button>
+        <button class="btn-primary" type="button" *ngIf="!selectedDestination || isEditing" (click)="saveContent()" [disabled]="isSaving">{{ isSaving ? 'Saving...' : 'Save Destination' }}</button>
+        <button class="btn-temp-close" type="button" *ngIf="selectedDestination && !isEditing && !selectedDestination.tempStatus" (click)="openTempCloseModal(selectedDestination)">Temp Close</button>
+        <button class="btn-reopen" type="button" *ngIf="selectedDestination && !isEditing && selectedDestination.tempStatus" (click)="reopenDestination(selectedDestination)">Reopen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showDeleteConfirm" (click)="cancelDelete()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()">
+      <h3>Confirm Delete</h3><p>Delete <strong>{{ selectedDestination?.name }}</strong>? This cannot be undone.</p>
+      <div class="modal-footer"><button class="btn-secondary" type="button" (click)="cancelDelete()">Cancel</button><button class="btn-delete" type="button" (click)="deleteContent()" [disabled]="isSaving">Delete</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showTourTypeModal" (click)="closeTourTypeModal()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()" style="max-width: 560px; width: min(90vw, 560px);">
+      <h3>Tour Types</h3>
+      <div style="margin: 14px 0;">
+        <label style="display: block; font-weight: 600; margin-bottom: 6px;">Tour Type Name</label>
+        <input class="form-control" [(ngModel)]="tourTypeDraft" name="tourTypeDraft" placeholder="e.g. Heritage Walk" />
+        <label style="display: block; font-weight: 600; margin: 12px 0 6px;">Description</label>
+        <textarea class="form-control" rows="3" [(ngModel)]="tourTypeDescriptionDraft" name="tourTypeDescriptionDraft" placeholder="Describe this type of tour"></textarea>
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 16px;">
+        <button class="btn-secondary" type="button" (click)="closeTourTypeModal()">Close</button>
+        <button class="btn-primary" type="button" (click)="saveTourType()" [disabled]="!tourTypeDraft.trim() || isSaving">{{ editingTourTypeId ? 'Update' : 'Save' }}</button>
+      </div>
+
+      <div *ngIf="allTourTypes.length === 0" class="empty-hint">No tour types yet.</div>
+
+      <div *ngIf="allTourTypes.length > 0" style="display: flex; flex-direction: column; gap: 10px; max-height: 260px; overflow-y: auto;">
+        <div *ngFor="let type of allTourTypes" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px;">
+          <div>
+            <span style="font-weight: 600; color: #1f2937;">{{ type.name }}</span>
+            <p *ngIf="type.description" style="margin: 4px 0 0; color: #64748b;">{{ type.description }}</p>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn-secondary" type="button" (click)="editTourType(type)">Edit</button>
+            <button class="btn-delete" type="button" (click)="deleteTourType(type)">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" *ngIf="showTempCloseModal" (click)="closeTempCloseModal()">
+    <div class="confirm-modal" (click)="$event.stopPropagation()">
+      <h3>Temporarily Close Destination</h3><p>{{ selectedDestination?.name }} will be marked temporarily closed.</p>
+      <textarea class="form-control" rows="3" [(ngModel)]="tempCloseReason" name="tempCloseReason" placeholder="Reason for closure"></textarea>
+      <div class="modal-footer"><button class="btn-secondary" type="button" (click)="closeTempCloseModal()">Cancel</button><button class="btn-delete" type="button" (click)="confirmTempClose()" [disabled]="!tempCloseReason.trim() || isSaving">Confirm Close</button></div>
+    </div>
+  </div>
+</app-admin-layout>

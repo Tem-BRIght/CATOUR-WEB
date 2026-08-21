@@ -1,0 +1,9 @@
+@forward 'responsive.mixins';
+@forward 'tables';
+@forward 'modals';
+@forward 'forms';
+
+/* Tokens */
+:root {
+  --admin-accent: #0b2340;
+}

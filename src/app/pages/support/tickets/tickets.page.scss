@@ -1,0 +1,5 @@
+.support-container { padding: 16px; }
+.tickets-table { width: 100%; border-collapse: collapse; }
+.tickets-table th, .tickets-table td { padding: 8px; border-bottom: 1px solid #e6e6e6; text-align: left; }
+.tickets-table .message { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tickets-table button { margin-right: 6px; }

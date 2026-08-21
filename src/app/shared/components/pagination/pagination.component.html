@@ -1,0 +1,27 @@
+<div class="pagination" *ngIf="totalItems > itemsPerPage">
+  <span class="pagination-info">
+    Showing {{ (currentPage - 1) * itemsPerPage + 1 }} –
+    {{ currentPage * itemsPerPage > totalItems ? totalItems : currentPage * itemsPerPage }}
+    of {{ totalItems }}
+  </span>
+
+  <div class="pagination-controls">
+    <button type="button" class="page-btn" (click)="previous()" [disabled]="currentPage === 1">
+      ‹ Prev
+    </button>
+
+    <button
+      type="button"
+      class="page-btn"
+      *ngFor="let page of pageArray"
+      (click)="goTo(page)"
+      [class.active]="currentPage === page"
+    >
+      {{ page }}
+    </button>
+
+    <button type="button" class="page-btn" (click)="next()" [disabled]="currentPage === totalPages">
+      Next ›
+    </button>
+  </div>
+</div>

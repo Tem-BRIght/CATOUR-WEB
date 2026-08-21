@@ -1,0 +1,111 @@
+<app-admin-layout [title]="'Tourist &amp; Tour Analytics'" [isSuperAdmin]="isSuperAdmin">
+  <div slot="actions">
+    <button class="btn-secondary" (click)="changePeriod('weekly')" [class.active]="selectedPeriod === 'weekly'">Week</button>
+    <button class="btn-secondary" (click)="changePeriod('monthly')" [class.active]="selectedPeriod === 'monthly'">Month</button>
+    <button class="btn-secondary" (click)="changePeriod('yearly')" [class.active]="selectedPeriod === 'yearly'">Year</button>
+    <button class="btn-secondary" *ngIf="canViewAnalytics" (click)="exportData()">Export Data</button>
+    <button class="btn-primary" *ngIf="canViewAnalytics" (click)="generateExcelReport()" [disabled]="isGeneratingReport">{{ isGeneratingReport ? 'Generating…' : 'Generate Report' }}</button>
+  </div>
+
+  <div class="loading-indicator" *ngIf="isLoading">
+    <div class="spinner"></div>
+    <span>Loading analytics data...</span>
+  </div>
+
+  <ng-container *ngIf="!isLoading">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-details">
+          <span class="stat-label">Total Tourist Accounts (Latest Month)</span>
+          <span class="stat-number">{{ totalTouristsToday }}</span>
+          <span class="stat-change positive" *ngIf="totalTouristsChange > 0">
+            +{{ totalTouristsChange }}%
+          </span>
+          <span class="stat-change stat-change--negative" *ngIf="totalTouristsChange < 0">
+            {{ totalTouristsChange }}%
+          </span>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-details">
+          <span class="stat-label">Most Popular</span>
+          <span class="stat-number">{{ mostPopular }}</span>
+          <span class="stat-sub">{{ mostPopularCount | number }} visits</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card wide">
+        <div class="card-header">
+          <h4>Monthly Tourist Account Trends</h4>
+          <div class="year-select-group">
+            <label for="analytics-year" class="sr-only">Select year</label>
+            <select id="analytics-year" class="year-select"
+                    [(ngModel)]="selectedYear"
+                    (change)="changeYear(selectedYear)">
+              <option *ngFor="let y of availableYears" [value]="y">{{ y }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-container">
+          <p *ngIf="monthlyData.length === 0 || getTotalTourists() === 0"
+             class="empty-state empty-state--chart">
+            No tourist account data found for {{ selectedYear }}.
+          </p>
+
+          <div class="bar-chart" *ngIf="getTotalTourists() > 0">
+            <div class="chart-bars">
+              <div class="bar-group" *ngFor="let data of monthlyData">
+                <div class="bar tourist-bar"
+                     [style.height]="(data.tourists / getMaxTourists() * 150) + 'px'">
+                  <span class="bar-value">{{ data.tourists }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="chart-labels">
+              <span *ngFor="let data of monthlyData">{{ data.month }}</span>
+            </div>
+          </div>
+
+          <div class="chart-legend" *ngIf="getTotalTourists() > 0">
+            <span>Tourist accounts</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h4>Top Destinations</h4>
+          <span class="badge-info">{{ topDestinations.length || 'N/A' }} locations</span>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Destination</th>
+                <th class="text-center">Tourists</th>
+                <th class="text-center">Tours</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="topDestinations.length === 0">
+                <td colspan="4" class="empty-state empty-state--table">
+                  No destination data available.
+                </td>
+              </tr>
+
+              <tr *ngFor="let dest of topDestinations">
+                <td>{{ dest.name }}</td>
+                <td class="text-center">{{ dest.tourists | number }}</td>
+                <td class="text-center">{{ dest.tours }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+</app-admin-layout>
