@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { DateUtilsService } from '../../services/date-utils.service';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
-import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { FirebaseService } from '../../services/firebase.service';
 import { initializeApp, getApps } from 'firebase/app';
 import {
@@ -106,7 +105,7 @@ interface PopularGuide {
   templateUrl: './feedback-rating.page.html',
   styleUrls: ['./feedback-rating.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, AdminLayoutComponent, PaginationComponent]
+  imports: [CommonModule, FormsModule, AdminLayoutComponent]
 })
 export class FeedbackRatingsPage implements OnInit, OnDestroy {
 

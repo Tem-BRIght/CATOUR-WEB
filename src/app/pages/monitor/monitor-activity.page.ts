@@ -413,26 +413,33 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
           ...this.currentTours.map(t => [t.id, t.destination, t.guide, t.status, t.tourists.length]),
         ];
 
-        const touristRows = [
+        const touristRows: any[][] = [
           ['Tour ID', 'Destination', 'Tour Guide', 'Status', 'Full Name', 'Age', 'Birth Month', 'Gender', 'Email', 'Address', 'Nationality', 'Religion'],
-          ...this.currentTours.flatMap(t =>
-            t.tourists.length === 0
-              ? [[t.id, t.destination, t.guide, t.status, '', '', '', '', '', '', '', '']]
-              : t.tourists.map(tr => [
-                  t.id,
-                  t.destination,
-                  t.guide,
-                  t.status,
-                  tr.name || '',
-                  tr.age || '',
-                  tr.birthMonth || '',
-                  tr.gender || '',
-                  tr.email || '',
-                  tr.address || '',
-                  tr.nationality || '',
-                  tr.religion || '',
-                ])
-          )
+          ...this.currentTours.reduce((rows, t) => {
+            if (t.tourists.length === 0) {
+              rows.push([t.id, t.destination, t.guide, t.status, '', '', '', '', '', '', '', '']);
+              return rows;
+            }
+
+            t.tourists.forEach((tr) => {
+              rows.push([
+                t.id,
+                t.destination,
+                t.guide,
+                t.status,
+                tr.name || '',
+                tr.age || '',
+                tr.birthMonth || '',
+                tr.gender || '',
+                tr.email || '',
+                tr.address || '',
+                tr.nationality || '',
+                tr.religion || '',
+              ]);
+            });
+
+            return rows;
+          }, [] as any[][]),
         ];
 
         const feedRows = [
@@ -491,37 +498,44 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
       XLSX.utils.book_append_sheet(wb, toursSheet, 'Current Tours');
 
       const touristDetailSheet = XLSX.utils.json_to_sheet(
-        this.currentTours.flatMap(t =>
-          t.tourists.length === 0
-            ? [{
-                'Tour ID': t.id,
-                Destination: t.destination,
-                'Tour Guide': t.guide,
-                Status: t.status,
-                'Full Name': '',
-                Age: '',
-                'Birth Month': '',
-                Gender: '',
-                Email: '',
-                Address: '',
-                Nationality: '',
-                Religion: '',
-              }]
-            : t.tourists.map(tr => ({
-                'Tour ID': t.id,
-                Destination: t.destination,
-                'Tour Guide': t.guide,
-                Status: t.status,
-                'Full Name': tr.name || '',
-                Age: tr.age || '',
-                'Birth Month': tr.birthMonth || '',
-                Gender: tr.gender || '',
-                Email: tr.email || '',
-                Address: tr.address || '',
-                Nationality: tr.nationality || '',
-                Religion: tr.religion || '',
-              }))
-        )
+        this.currentTours.reduce((rows, t) => {
+          if (t.tourists.length === 0) {
+            rows.push({
+              'Tour ID': t.id,
+              Destination: t.destination,
+              'Tour Guide': t.guide,
+              Status: t.status,
+              'Full Name': '',
+              Age: '',
+              'Birth Month': '',
+              Gender: '',
+              Email: '',
+              Address: '',
+              Nationality: '',
+              Religion: '',
+            });
+            return rows;
+          }
+
+          t.tourists.forEach((tr) => {
+            rows.push({
+              'Tour ID': t.id,
+              Destination: t.destination,
+              'Tour Guide': t.guide,
+              Status: t.status,
+              'Full Name': tr.name || '',
+              Age: tr.age != null ? String(tr.age) : '',
+              'Birth Month': tr.birthMonth || '',
+              Gender: tr.gender || '',
+              Email: tr.email || '',
+              Address: tr.address || '',
+              Nationality: tr.nationality || '',
+              Religion: tr.religion || '',
+            });
+          });
+
+          return rows;
+        }, [] as Record<string, string>[])
       );
       XLSX.utils.book_append_sheet(wb, touristDetailSheet, 'Tourist Details');
 

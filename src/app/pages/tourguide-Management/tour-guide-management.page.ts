@@ -1,7 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
 import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
@@ -92,7 +91,7 @@ function buildTempPassword(lastName: string, age: string | number): string {
   templateUrl: './tour-guide-management.page.html',
   styleUrls:   ['./tour-guide-management.page.scss'],
   standalone:  true,
-  imports:     [CommonModule, FormsModule, AdminLayoutComponent, FilterBarComponent, RouterLink],
+  imports:     [CommonModule, FormsModule, AdminLayoutComponent, FilterBarComponent],
 })
 export class TourGuideManagementPage implements OnInit {
 
