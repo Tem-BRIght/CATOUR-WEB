@@ -36,6 +36,7 @@
                 <th>Session ID</th>
                 <th>Tour Guide</th>
                 <th>Tour Date</th>
+                <th>Time</th>
                 <th class="text-center">Tourists</th>
                 <th>Status</th>
                 <th class="text-center">Actions</th>
@@ -43,12 +44,13 @@
             </thead>
             <tbody>
               <tr *ngIf="paginatedSession.length === 0">
-                <td colspan="6" class="text-center no-results">No session found.</td>
+                <td colspan="7" class="text-center no-results">No session found.</td>
               </tr>
               <tr *ngFor="let session of paginatedSession">
                 <td><span class="session-id">{{ session.id }}</span></td>
                 <td>{{ session.guideName }}</td>
                 <td>{{ session.tourDate }}</td>
+                <td>{{ formatTime(session.startTime) }} - {{ formatTime(session.endTime) }}<br><small>{{ session.duration }}</small></td>
                 <td class="text-center">{{ session.tourists }}</td>
                 <td>
                   <span class="status-badge"
@@ -143,12 +145,30 @@
               <h4>Tourist List ({{ selectedTourist.tourists }} people)</h4>
               <div class="table-container">
                 <table class="tourist-table">
-                  <thead><tr><th class="tourist-table-index">#</th><th>Name</th><th>Email</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th class="tourist-table-index">#</th>
+                      <th>Full Name</th>
+                      <th>Age</th>
+                      <th>Birth Month</th>
+                      <th>Gender</th>
+                      <th>Email</th>
+                      <th>Address</th>
+                      <th>Nationality</th>
+                      <th>Religion</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     <tr *ngFor="let tourist of selectedTourist.touristList; let i = index">
                       <td>{{ i + 1 }}</td>
-                      <td>{{ tourist.name }}</td>
-                      <td>{{ tourist.email }}</td>
+                      <td>{{ tourist.name || '—' }}</td>
+                      <td>{{ tourist.age || '—' }}</td>
+                      <td>{{ tourist.birthMonth || '—' }}</td>
+                      <td>{{ tourist.gender || '—' }}</td>
+                      <td>{{ tourist.email || '—' }}</td>
+                      <td>{{ tourist.address || '—' }}</td>
+                      <td>{{ tourist.nationality || '—' }}</td>
+                      <td>{{ tourist.religion || '—' }}</td>
                     </tr>
                   </tbody>
                 </table>

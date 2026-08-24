@@ -10,7 +10,7 @@ import { initializeApp, getApps } from 'firebase/app';
 import {
   getFirestore, collection, getDocs,
   addDoc, doc, updateDoc, deleteDoc,
-  Firestore
+  deleteField, Firestore
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { environment } from '../../../environments/environment';
@@ -34,7 +34,7 @@ export interface UserAccount {
   suffix?: string;
   nickname?: string;
   email: string;
-  contactNumber?: string;
+  address?: string;
   birthmonth?: string;
   brgy?: string;
   city?: string;
@@ -48,6 +48,8 @@ export interface UserAccount {
   isFullyRegistered: boolean;
   isGoogleUser: boolean;
   createdAt: string;
+  deletionStatus?: 'active' | 'scheduled';
+  deletionAt?: any;
   /** Optional role field — present only when set by Firestore; never 'tourGuide' or 'admin' here */
   role?: string;
 }
@@ -59,7 +61,6 @@ interface UserForm {
   nickname: string;
   email: string;
   password: string;
-  contactNumber: string;
   address: string;
   gender: string;
   dateOfBirth: string;
@@ -176,7 +177,7 @@ export class UsersPage implements OnInit {
             suffix:            data['name']?.suffix      ?? '',
             nickname:          data['nickname']          ?? '',
             email:             data['email']             ?? '',
-            contactNumber:     data['contactNumber']     ?? '',
+            address:           typeof data['address'] === 'string' ? data['address'] : '',
             brgy:              normalizedAddress.brgy,
             city:              normalizedAddress.city,
             region:            normalizedAddress.region,
@@ -189,6 +190,8 @@ export class UsersPage implements OnInit {
             isFullyRegistered: data['isFullyRegistered'] ?? false,
             isGoogleUser:      data['isGoogleUser']      ?? false,
             createdAt:         data['createdAt']         ?? '',
+            deletionStatus:    data['deletionStatus']   ?? 'active',
+            deletionAt:        data['deletionAt']        ?? null,
             role:              data['role']              ?? '',
           } as UserAccount;
         });
@@ -212,8 +215,7 @@ export class UsersPage implements OnInit {
     try {
       const functions = getFunctions(firebaseApp, 'us-central1');
       const fn = httpsCallable(functions, 'getUserAuth');
-      // Fire off sequentially to avoid rate limits; could be parallelized if needed
-      for (const u of users) {
+      await Promise.all(users.map(async (u) => {
         try {
           const res = await fn({ targetUid: u.id });
           if (res && (res as any).data && typeof (res as any).data.emailVerified === 'boolean') {
@@ -223,7 +225,7 @@ export class UsersPage implements OnInit {
           // ignore per-user errors; leave Firestore value as-is
           console.debug('[UsersPage] getUserAuth failed for', u.id, err);
         }
-      }
+      }));
       // Re-apply filters so UI reflects updated statuses
       this.applyFilters();
     } catch (err) {
@@ -238,7 +240,6 @@ export class UsersPage implements OnInit {
       name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
       nickname:          form.nickname,
       email:             form.email,
-      contactNumber:     form.contactNumber,
       // Store both the freeform address string and the structured parts
       address:           form.address.trim(),
       addressStructured: { brgy, city, region },
@@ -260,7 +261,7 @@ export class UsersPage implements OnInit {
       name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
       nickname:          form.nickname,
       email:             form.email,
-      contactNumber:     form.contactNumber,
+      contactNumber:     deleteField(),
       address:           form.address.trim(),
       addressStructured: { brgy: uBrgy, city: uCity, region: uRegion },
       gender:            form.gender,
@@ -279,7 +280,7 @@ export class UsersPage implements OnInit {
   // ── Registration completeness check ──────────────────────────────────────
   isUserFullyRegistered(form: UserForm): boolean {
     return !!( form.firstname?.trim() && form.surname?.trim() && form.email?.trim() &&
-      form.contactNumber?.trim() && form.address?.trim() && form.gender?.trim() && form.dateOfBirth?.trim() &&
+      form.address?.trim() && form.gender?.trim() && form.dateOfBirth?.trim() &&
       form.nationality?.trim() && form.religion?.trim() );
   }
 
@@ -307,11 +308,12 @@ export class UsersPage implements OnInit {
   getProfileCompletion(user: UserAccount): number {
     const checks = [
       !!user.firstname?.trim(), !!user.surname?.trim(), !!user.nickname?.trim(),
-      !!user.email?.trim(), !!user.contactNumber?.trim(), !!user.dateOfBirth?.trim(),
+      !!user.email?.trim() && user.isEmailVerified === true, !!user.dateOfBirth?.trim(),
       !!user.gender?.trim(), !!user.nationality?.trim(), !!user.religion?.trim(),
-      !!user.brgy?.trim(), !!user.city?.trim(), !!user.region?.trim(),
+      !!this.getAddress(user).trim(),
+      !!user.img,
     ];
-    return Math.round((checks.filter(Boolean).length / 12) * 100);
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
   }
 
   getCompletionColor(pct: number): string {
@@ -375,7 +377,7 @@ export class UsersPage implements OnInit {
   private blankForm(): UserForm {
     return {
       firstname: '', surname: '', suffix: '', nickname: '',
-      email: '', password: '', contactNumber: '',
+      email: '', password: '',
       address: '',
       gender: '', dateOfBirth: '',
       nationality: '', isEmailVerified: false, religion: '',
@@ -454,7 +456,6 @@ export class UsersPage implements OnInit {
       nickname:          user.nickname      ?? '',
       email:             user.email,
       password:          '',
-      contactNumber:     user.contactNumber ?? '',
       address:           [normalizedAddress.brgy, normalizedAddress.city, normalizedAddress.region].filter(Boolean).join(', '),
       gender:            user.gender        ?? '',
       dateOfBirth:       user.dateOfBirth   ?? '',

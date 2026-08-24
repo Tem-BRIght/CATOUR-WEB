@@ -17,7 +17,7 @@ export class AdminLayoutComponent {
 
   navItems = [
     { label: 'Dashboard', route: '/dashboard' },
-    { label: 'TOURGUIDE SCHEDULES', route: '/tourguide' },
+    { label: 'Tourguide Schedules', route: '/tourguide' },
     { label: 'Feedback & Ratings', route: '/feedback-ratings' },
     { label: 'Monitor Real-Time Activity', route: '/monitoring' },
     { label: 'Number of Tourist / Tours', route: '/number-of-tourist' },

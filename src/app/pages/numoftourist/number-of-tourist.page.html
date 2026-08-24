@@ -63,6 +63,11 @@
                      [style.height]="(data.tourists / getMaxTourists() * 150) + 'px'">
                   <span class="bar-value">{{ data.tourists }}</span>
                 </div>
+
+                <div class="bar tour-bar"
+                     [style.height]="(data.tours / getMaxTours() * 150) + 'px'">
+                  <span class="bar-value bar-value--tour">{{ data.tours }}</span>
+                </div>
               </div>
             </div>
             <div class="chart-labels">
@@ -71,7 +76,7 @@
           </div>
 
           <div class="chart-legend" *ngIf="getTotalTourists() > 0">
-            <span>Tourist accounts</span>
+            <span>Tourist and Tour Month Bar Graph</span>
           </div>
         </div>
       </div>

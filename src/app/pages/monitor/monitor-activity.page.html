@@ -10,7 +10,7 @@
     <span>Loading activity data...</span>
   </div>
 
-  <div class="stats-grid" *ngIf="!isLoading">
+  <div class="stats-grid">
     <div class="stat-card" *ngFor="let stat of stats">
       <div>
         <p>{{ stat.label }}</p>
@@ -20,7 +20,7 @@
     </div>
   </div>
 
-  <div class="monitor-grid" *ngIf="!isLoading">
+  <div class="monitor-grid">
     <div class="card">
       <h4>Current Tours</h4>
       <div class="table-container">
@@ -134,20 +134,32 @@
             <thead>
               <tr>
                 <th class="tourist-table-index">#</th>
-                <th>Name</th>
+                <th>Full Name</th>
+                <th>Age</th>
+                <th>Birth Month</th>
+                <th>Gender</th>
                 <th>Email</th>
+                <th>Address</th>
+                <th>Nationality</th>
+                <th>Religion</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngIf="selectedTour.tourists.length === 0">
-                <td colspan="3" class="empty-state">
+                <td colspan="9" class="empty-state">
                   No tourist data available.
                 </td>
               </tr>
               <tr *ngFor="let tourist of selectedTour.tourists; let i = index">
                 <td>{{ i + 1 }}</td>
-                <td>{{ tourist.name }}</td>
-                <td>{{ tourist.email }}</td>
+                <td>{{ tourist.name || '—' }}</td>
+                <td>{{ tourist.age || '—' }}</td>
+                <td>{{ tourist.birthMonth || '—' }}</td>
+                <td>{{ tourist.gender || '—' }}</td>
+                <td>{{ tourist.email || '—' }}</td>
+                <td>{{ tourist.address || '—' }}</td>
+                <td>{{ tourist.nationality || '—' }}</td>
+                <td>{{ tourist.religion || '—' }}</td>
               </tr>
             </tbody>
           </table>

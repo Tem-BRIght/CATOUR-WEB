@@ -158,7 +158,8 @@ export class TourGuideManagementPage implements OnInit {
 
   // ── Availability slots (NEW: includes maxSpots) ──────────────────────────
   newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
-  availabilitySlots: { date: string; startTime: string; endTime: string; duration: string; maxSpots: number }[] = [];
+  availabilitySlots: { date: string; startTime: string; endTime: string; duration: string; maxSpots: number; sessionCount?: number; joinedUserIds?: string[] }[] = [];
+  editingSlotIndex: number | null = null;
 
   locationSearchQuery = '';
   locationPredictions: { description: string; placeId: string }[] = [];
@@ -199,7 +200,8 @@ export class TourGuideManagementPage implements OnInit {
 
     const newStartMinutes = this.timeToMinutes(startTime);
     const newEndMinutes = this.timeToMinutes(endTime);
-    const conflict = this.availabilitySlots.find((slot) => {
+    const conflict = this.availabilitySlots.find((slot, index) => {
+      if (index === this.editingSlotIndex) return false;
       if (slot.date !== date) return false;
       const existingStart = this.timeToMinutes(slot.startTime);
       const existingEnd = this.timeToMinutes(slot.endTime);
@@ -215,16 +217,61 @@ export class TourGuideManagementPage implements OnInit {
     }
 
     const exists = this.availabilitySlots.some(
-      s => s.date === date && s.startTime === startTime && s.endTime === endTime
+      (s, index) => index !== this.editingSlotIndex && s.date === date && s.startTime === startTime && s.endTime === endTime
     );
     if (exists) { alert('This slot is already in the list.'); return; }
 
-    this.availabilitySlots.push({ date, startTime, endTime, duration, maxSpots });
+    if (this.editingSlotIndex === null) {
+      this.availabilitySlots.push({ date, startTime, endTime, duration, maxSpots });
+    } else {
+      const current = this.availabilitySlots[this.editingSlotIndex];
+      this.availabilitySlots[this.editingSlotIndex] = { ...current, date, startTime, endTime, duration, maxSpots };
+    }
+    this.editingSlotIndex = null;
     this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
   }
 
-  removeAvailabilitySlot(index: number) {
+  editAvailabilitySlot(index: number) {
+    const slot = this.availabilitySlots[index];
+    if (!slot) return;
+    this.editingSlotIndex = index;
+    this.newSlot = { date: slot.date, startTime: slot.startTime, endTime: slot.endTime, maxSpots: slot.maxSpots ?? 10 };
+  }
+
+  async removeAvailabilitySlot(index: number) {
+    const slot = this.availabilitySlots[index];
+    if (!slot) return;
+    if (!confirm(`Delete the slot for ${slot.date} ${slot.startTime} - ${slot.endTime}?`)) return;
+
+    const previousSlots = [...this.availabilitySlots];
     this.availabilitySlots.splice(index, 1);
+    if (this.editingSlotIndex === index) {
+      this.editingSlotIndex = null;
+      this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+    } else if (this.editingSlotIndex !== null && this.editingSlotIndex > index) {
+      this.editingSlotIndex -= 1;
+    }
+
+    if (this.selectedGuide) {
+      try {
+        const slotsToSave = this.availabilitySlots.map((currentSlot) => ({
+          date: currentSlot.date,
+          startTime: currentSlot.startTime,
+          endTime: currentSlot.endTime,
+          maxSpots: currentSlot.maxSpots ?? 10,
+          sessionCount: currentSlot.sessionCount ?? 0,
+          joinedUserIds: currentSlot.joinedUserIds ?? [],
+        }));
+        await updateDoc(doc(this.db, this.GUIDES_COLL, this.selectedGuide.id), {
+          availabilitySlots: slotsToSave,
+        });
+        this.selectedGuide.availabilitySlots = slotsToSave;
+      } catch (err) {
+        this.availabilitySlots = previousSlots;
+        console.error('Failed to delete availability slot:', err);
+        alert('The slot could not be deleted. Please try again.');
+      }
+    }
   }
 
   private loadGoogleMapsPlaces(): Promise<void> {
@@ -891,6 +938,8 @@ export class TourGuideManagementPage implements OnInit {
       endTime: s.endTime || '',
       duration: this.calcDuration(s.startTime, s.endTime),
       maxSpots: s.maxSpots ?? 10,   // default if not present
+      sessionCount: s.sessionCount ?? 0,
+      joinedUserIds: Array.isArray(s.joinedUserIds) ? [...s.joinedUserIds] : [],
     }));
 
     this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
@@ -1008,8 +1057,8 @@ export class TourGuideManagementPage implements OnInit {
         startTime: slot.startTime,
         endTime: slot.endTime,
         maxSpots: slot.maxSpots ?? 10,
-        sessionCount: typeof (slot as any).sessionCount === 'number' ? (slot as any).sessionCount : 0,
-        joinedUserIds: Array.isArray((slot as any).joinedUserIds) ? [...(slot as any).joinedUserIds] : []
+        sessionCount: typeof slot.sessionCount === 'number' ? slot.sessionCount : 0,
+        joinedUserIds: Array.isArray(slot.joinedUserIds) ? [...slot.joinedUserIds] : []
       }));
 
       // Update guide document
@@ -1073,6 +1122,7 @@ export class TourGuideManagementPage implements OnInit {
     this.pendingDestinationIds  = [];
     this.assignDocMap           = {};
     this.availabilitySlots      = [];
+    this.editingSlotIndex       = null;
     this.newSlot                = { date: '', startTime: '', endTime: '', maxSpots: 10 };
     this.selectedTourTypeIds    = [];
     this.selectedDestinationIds = [];

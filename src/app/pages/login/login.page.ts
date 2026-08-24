@@ -25,6 +25,11 @@ export class LoginPage implements OnInit {
   rememberMe  = false;
   isLoading   = false;
   loginError  = '';
+  loginAttempts = 0;
+  loginCountdown = 0;
+  readonly maxLoginAttempts = 5;
+  private loginLockedUntil = 0;
+  private loginLockTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Create account modal
   showCreateModal  = false;
@@ -46,6 +51,12 @@ export class LoginPage implements OnInit {
   async login() {
     this.loginError = '';
 
+    if (this.loginLockedUntil > Date.now()) {
+      const seconds = Math.ceil((this.loginLockedUntil - Date.now()) / 1000);
+      this.loginError = `Too many failed attempts. Please try again in ${seconds} seconds.`;
+      return;
+    }
+
     if (!this.email || !this.password) {
       this.loginError = 'Please fill in all fields.';
       return;
@@ -56,20 +67,44 @@ export class LoginPage implements OnInit {
       const result = await this.authService.login(this.email, this.password);
 
       if (result.success) {
+        this.loginAttempts = 0;
         if (this.rememberMe) {
           localStorage.setItem('userEmail', this.email);
         }
         this.router.navigate(['/dashboard']);
       } else {
         // Structured rejection from auth.service (e.g. pending / rejected status).
+        this.recordFailedLoginAttempt();
         this.loginError = result.message;
       }
     } catch (err: any) {
       console.error('Login error:', err);
+      this.recordFailedLoginAttempt();
       this.loginError = this.formatAuthError(err);
     } finally {
       this.isLoading = false;
     }
+  }
+
+  private recordFailedLoginAttempt(): void {
+    this.loginAttempts += 1;
+    if (this.loginAttempts < this.maxLoginAttempts) return;
+
+    this.loginLockedUntil = Date.now() + 30_000;
+    this.loginCountdown = 30;
+    this.loginError = 'Too many failed attempts. Please try again in 30 seconds.';
+    if (this.loginLockTimer) clearTimeout(this.loginLockTimer);
+    const countdownTimer = setInterval(() => {
+      this.loginCountdown = Math.max(Math.ceil((this.loginLockedUntil - Date.now()) / 1000), 0);
+      if (this.loginCountdown === 0) clearInterval(countdownTimer);
+    }, 1_000);
+    this.loginLockTimer = setTimeout(() => {
+      this.loginLockedUntil = 0;
+      this.loginAttempts = 0;
+      this.loginCountdown = 0;
+      this.loginLockTimer = null;
+      clearInterval(countdownTimer);
+    }, 30_000);
   }
 
   async forgotPassword() {

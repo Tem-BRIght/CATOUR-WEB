@@ -230,6 +230,15 @@ export class TourTypesPage implements OnInit {
 
     try {
       await deleteDoc(doc(this.db, this.TOUR_TYPES_COLL, type.id));
+      const guidesSnapshot = await getDocs(collection(this.db, 'tourGuides'));
+      await Promise.all(guidesSnapshot.docs.map((guideDoc) => {
+        const data = guideDoc.data();
+        const tourTypeIds = Array.isArray(data['tourTypeIds']) ? data['tourTypeIds'] as string[] : [];
+        if (!tourTypeIds.includes(type.id)) return Promise.resolve();
+        return updateDoc(doc(this.db, 'tourGuides', guideDoc.id), {
+          tourTypeIds: tourTypeIds.filter((id) => id !== type.id),
+        });
+      }));
       await this.loadTourTypes();
     } catch (error) {
       console.error('Failed to delete tour type:', error);

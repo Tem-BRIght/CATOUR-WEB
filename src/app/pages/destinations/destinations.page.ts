@@ -79,7 +79,7 @@ export class DestinationsPage implements OnInit {
   stats: StatItem[] = [];
   rankMap = new Map<string, number>();
   currentPage = 1;
-  itemsPerPage = 12;
+  itemsPerPage = 6;
   showContentModal = false;
   showDeleteConfirm = false;
   showTempCloseModal = false;
@@ -366,6 +366,8 @@ export class DestinationsPage implements OnInit {
       await loader.load();
       if (!document.getElementById('destination-map')) return;
       const googleMaps = (window as any).google.maps;
+      const mapElement = document.getElementById('destination-map') as HTMLElement;
+      mapElement.style.touchAction = 'none';
       this.map = new googleMaps.Map(element, {
         center: coords,
         zoom: 14,
@@ -373,6 +375,12 @@ export class DestinationsPage implements OnInit {
         streetViewControl: false,
         fullscreenControl: false,
         clickableIcons: false,
+        styles: [
+          {
+            featureType: 'poi',
+            stylers: [{ visibility: 'off' }]
+          }
+        ],
       });
       if (this.form.locationCoords) {
         this.marker = new googleMaps.Marker({ position: coords, map: this.map, title: String(this.form.name || 'Destination') });

@@ -848,6 +848,10 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
 
   get totalPages(): number { return Math.ceil(this.totalItems / this.itemsPerPage); }
 
+  get pages(): number[] {
+    return this.getPageArray();
+  }
+
   getPageArray(): number[] {
     const pages: number[] = [];
     const max   = 5;

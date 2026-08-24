@@ -510,6 +510,8 @@ table th tbody td .completion-label{
   color: #e74c3c;
 
   &.active { background: rgba(46, 204, 113, 0.12); color: #27ae60; }
+
+  &.scheduled-deletion { background: rgba(245, 158, 11, 0.14); color: #b45309; }
 }
 
 // ── Action buttons ────────────────────────────────────────────────────────────

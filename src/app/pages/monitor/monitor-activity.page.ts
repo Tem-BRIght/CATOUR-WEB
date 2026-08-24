@@ -11,8 +11,17 @@ import * as XLSX from 'xlsx';
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
 interface TouristInfo {
+  uid?: string;
   name: string;
   email: string;
+  joinedAt?: string;
+  joinMethod: 'QR scan';
+  gender?: string;
+  nationality?: string;
+  religion?: string;
+  age?: number | string;
+  birthMonth?: string;
+  address?: string;
 }
 
 /** Raw shape of a doc in the `sessions` collection (see sessionService.ts). */
@@ -24,7 +33,18 @@ interface SessionDoc {
   guideName: string;
   startTime: string;
   endTime?: string;
-  tourists: { uid: string; name: string; email: string; joinedAt: string }[];
+  tourists: {
+    uid?: string;
+    name: string;
+    email: string;
+    joinedAt: string;
+    gender?: string;
+    nationality?: string;
+    religion?: string;
+    age?: number | string;
+    birthMonth?: string;
+    address?: string;
+  }[];
   status: 'pending' | 'active' | 'ended';
   createdAt: string;
 }
@@ -143,6 +163,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.sessionsSub$?.unsubscribe();
+    this.activityLogSub$?.unsubscribe();
     if (this.feedTickId) clearInterval(this.feedTickId);
   }
 
@@ -166,7 +187,10 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
     this.isLoading = true;
 
     this.sessionsSub$ = this.firebaseService
-      .listenToData(COL_SESSIONS)
+      .listenToCollectionQuery(COL_SESSIONS, {
+        whereIn: { field: 'status', values: ['active', 'ended'] },
+        maxItems: 100,
+      })
       .subscribe({
         next: (data: Record<string, any> | null) => {
           const sessions: SessionDoc[] = data
@@ -194,7 +218,11 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
     this.isActivityLoading = true;
 
     this.activityLogSub$ = this.firebaseService
-      .listenToData(COL_ACTIVITY_LOG)
+      .listenToCollectionQuery(COL_ACTIVITY_LOG, {
+        orderByField: 'timestamp',
+        direction: 'desc',
+        maxItems: MAX_FEED_ITEMS,
+      })
       .subscribe({
         next: (data: Record<string, any> | null) => {
           const docs: ActivityFeed[] = data
@@ -237,7 +265,19 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
       destination: s.destinationName,
       guide:       s.guideName,
       status:      s.status === 'ended' ? 'Completed' : 'Active',
-      tourists:    s.tourists.map(t => ({ name: t.name, email: t.email }))
+      tourists:    s.tourists.map(t => ({
+        uid: t.uid,
+        name: t.name,
+        email: t.email,
+        joinedAt: t.joinedAt,
+        joinMethod: 'QR scan',
+        gender: t.gender || '',
+        nationality: t.nationality || '',
+        religion: t.religion || '',
+        age: t.age || '',
+        birthMonth: t.birthMonth || '',
+        address: t.address || '',
+      }))
     };
   }
 
@@ -373,6 +413,28 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
           ...this.currentTours.map(t => [t.id, t.destination, t.guide, t.status, t.tourists.length]),
         ];
 
+        const touristRows = [
+          ['Tour ID', 'Destination', 'Tour Guide', 'Status', 'Full Name', 'Age', 'Birth Month', 'Gender', 'Email', 'Address', 'Nationality', 'Religion'],
+          ...this.currentTours.flatMap(t =>
+            t.tourists.length === 0
+              ? [[t.id, t.destination, t.guide, t.status, '', '', '', '', '', '', '', '']]
+              : t.tourists.map(tr => [
+                  t.id,
+                  t.destination,
+                  t.guide,
+                  t.status,
+                  tr.name || '',
+                  tr.age || '',
+                  tr.birthMonth || '',
+                  tr.gender || '',
+                  tr.email || '',
+                  tr.address || '',
+                  tr.nationality || '',
+                  tr.religion || '',
+                ])
+          )
+        ];
+
         const feedRows = [
           ['Event', 'Time', 'Type'],
           ...this.activities.map(a => [a.title, a.time, a.type]),
@@ -387,6 +449,13 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         const wsTours = XLSX.utils.aoa_to_sheet(toursRows);
         wsTours['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 20 }, { wch: 12 }, { wch: 10 }];
         XLSX.utils.book_append_sheet(wb, wsTours, 'Current Tours');
+
+        const wsTourists = XLSX.utils.aoa_to_sheet(touristRows);
+        wsTourists['!cols'] = [
+          { wch: 14 }, { wch: 22 }, { wch: 20 }, { wch: 12 }, { wch: 18 }, { wch: 8 },
+          { wch: 14 }, { wch: 12 }, { wch: 26 }, { wch: 28 }, { wch: 16 }, { wch: 14 }
+        ];
+        XLSX.utils.book_append_sheet(wb, wsTourists, 'Tourist Details');
 
         const wsFeed = XLSX.utils.aoa_to_sheet(feedRows);
         wsFeed['!cols'] = [{ wch: 45 }, { wch: 18 }, { wch: 14 }];
@@ -420,6 +489,41 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         }))
       );
       XLSX.utils.book_append_sheet(wb, toursSheet, 'Current Tours');
+
+      const touristDetailSheet = XLSX.utils.json_to_sheet(
+        this.currentTours.flatMap(t =>
+          t.tourists.length === 0
+            ? [{
+                'Tour ID': t.id,
+                Destination: t.destination,
+                'Tour Guide': t.guide,
+                Status: t.status,
+                'Full Name': '',
+                Age: '',
+                'Birth Month': '',
+                Gender: '',
+                Email: '',
+                Address: '',
+                Nationality: '',
+                Religion: '',
+              }]
+            : t.tourists.map(tr => ({
+                'Tour ID': t.id,
+                Destination: t.destination,
+                'Tour Guide': t.guide,
+                Status: t.status,
+                'Full Name': tr.name || '',
+                Age: tr.age || '',
+                'Birth Month': tr.birthMonth || '',
+                Gender: tr.gender || '',
+                Email: tr.email || '',
+                Address: tr.address || '',
+                Nationality: tr.nationality || '',
+                Religion: tr.religion || '',
+              }))
+        )
+      );
+      XLSX.utils.book_append_sheet(wb, touristDetailSheet, 'Tourist Details');
 
       const feedSheet = XLSX.utils.json_to_sheet(
         this.activities.map(a => ({

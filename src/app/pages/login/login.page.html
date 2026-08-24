@@ -43,6 +43,13 @@
         {{ isLoading ? 'Logging in...' : 'Login' }}
       </ion-button>
 
+      <div class="login-status" [class.login-status--error]="loginCountdown > 0" aria-live="polite">
+        <ng-container *ngIf="isLoading">Login...</ng-container>
+        <ng-container *ngIf="!isLoading && loginCountdown > 0">
+          Login incorrect. Try again in {{ loginCountdown }} seconds.
+        </ng-container>
+      </div>
+
       <div class="create-account-row">
         <span>Need an admin account?</span>
         <a class="create-link" (click)="openCreateModal()">Request Access</a>

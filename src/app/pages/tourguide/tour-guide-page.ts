@@ -21,8 +21,16 @@ import { environment } from '../../../environments/environment';
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
 interface Tourist {
+  uid?: string;
   name: string;
   email: string;
+  gender?: string;
+  nationality?: string;
+  religion?: string;
+  dateOfBirth?: string;
+  age?: number | string;
+  birthMonth?: string;
+  address?: string;
 }
 
 interface Session {
@@ -32,6 +40,9 @@ interface Session {
   guideName: string;
   destination: string;
   tourDate: string;
+  startTime: string;
+  endTime: string;
+  duration: string;
   tourists: number;
   status: 'On-going' | 'Completed' | 'Cancelled';
   touristList?: Tourist[];
@@ -56,6 +67,7 @@ interface AvailableSlot {
   date: string;
   startTime: string;
   endTime: string;
+  duration: string;
   maxSpots: number;
   sessionCount: number;
   availableSpots: number;
@@ -157,29 +169,10 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.SessionSub?.unsubscribe();
     this.SessionSub = undefined;
 
-    this.firebaseService.getData(this.COLLECTION)
-      .then((data: Record<string, any> | null) => {
-        if (!data) {
-          this.allSession  = [];
-        } else {
-          this.allSession = Object.keys(data).map((key) => {
-            const raw = data[key];
-            return this.mapSession({ ...raw, id: key });
-          }).sort((a, b) => this.compareSession(a, b));
-        }
-
-        this.applyFilters();
-      })
-      .catch((err: any) => {
-        console.error('Failed to load Session from Firestore:', err);
-      })
-      .finally(() => {
-        this.isLoading = false;
-      });
-
-    // ── Real‑time listener ──────────────────────────────────────────────────
+    // The initial onSnapshot event also provides the first dataset, so a
+    // separate full getData() request would duplicate the read.
     this.SessionSub = this.firebaseService
-      .listenToData(this.COLLECTION)
+      .listenToCollectionQuery(this.COLLECTION, { maxItems: 500 })
       .subscribe({
         next: (data: Record<string, any> | null) => {
           if (!data) {
@@ -192,24 +185,30 @@ export class TourGuidePage implements OnInit, OnDestroy {
           }
 
           this.applyFilters();
+          this.isLoading = false;
         },
         error: (err: any) => {
           console.error('Failed to listen for Session updates:', err);
+          this.isLoading = false;
         }
       });
   }
 
   /** Map raw Firestore data to the Session interface. */
   private mapSession(raw: any): Session {
-    // The real `sessions/{id}` schema (see sessionService.ts) stores
-    // `tourists` as an array of { uid, name, email, joinedAt } objects
-    // (not a count) and has no `touristList` field at all — the per-tourist
-    // details live on that same `tourists` array. Reading `tourists`
-    // straight into a `number` field let the raw array leak into the
-    // template, which rendered it as "[object Object]" (or blank, for
-    // empty pending sessions).
     const touristEntries: Tourist[] = Array.isArray(raw.tourists)
-      ? raw.tourists.map((t: any) => ({ name: t.name ?? '', email: t.email ?? '' }))
+      ? raw.tourists.map((t: any) => ({
+          uid: t.uid ?? '',
+          name: t.name ?? '',
+          email: t.email ?? '',
+          gender: t.gender ?? '',
+          nationality: t.nationality ?? '',
+          religion: t.religion ?? '',
+          dateOfBirth: t.dateOfBirth ?? '',
+          age: t.age ?? '',
+          birthMonth: t.birthMonth ?? '',
+          address: t.address ?? '',
+        }))
       : (Array.isArray(raw.touristList) ? raw.touristList : []);
 
     // Real session docs also have no `tourDate` field — only `startTime`
@@ -227,6 +226,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
       guideName:   raw.guideName   ?? '',
       destination: raw.destination ?? raw.destinationName ?? '',
       tourDate,
+        startTime:    raw.startTime ?? '',
+        endTime:      raw.endTime ?? '',
+        duration:     this.formatDuration(raw.startTime, raw.endTime),
       tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
       status:      this.mapSessionStatus(raw.status),
       touristList: touristEntries,
@@ -294,6 +296,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
                 date: slot.date,
                 startTime: slot.startTime,
                 endTime: slot.endTime,
+                                duration: this.formatDuration(`${slot.date}T${slot.startTime}:00`, `${slot.date}T${slot.endTime}:00`),
                 maxSpots: max,
                 sessionCount: session,
                 availableSpots: max - session,
@@ -318,6 +321,23 @@ export class TourGuidePage implements OnInit, OnDestroy {
   }
 
   // ─── Load tour types from Firestore ───────────────────────────────────────
+  formatTime(value: string): string {
+    if (!value) return '—';
+    const date = new Date(value.includes('T') ? value : `1970-01-01T${value}:00`);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+
+  formatDuration(start: string, end: string): string {
+    if (!start || !end) return '—';
+    const minutes = Math.max(0, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours > 0
+      ? `${hours} hr${remainder ? ` ${remainder} min` : ''}`
+      : `${remainder} min`;
+  }
+
   private async loadTourTypes() {
     try {
       const { getDocs, collection } = await import('firebase/firestore');
@@ -380,8 +400,34 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   // ─── Modal: view tourist info (unchanged) ────────────────────────────────
 
-  viewTouristInfo(session: Session) {
+  async viewTouristInfo(session: Session) {
     const full = this.allSession.find(b => b.id === session.id);
+    const touristList = full?.touristList?.length ? full.touristList : [{ name: session.touristName, email: session.email }];
+
+    const hydratedTouristList = await Promise.all(touristList.map(async (tourist) => {
+      if (!tourist.uid) return tourist;
+
+      try {
+        const userSnap = await this.firebaseService.getData(`users/${tourist.uid}`);
+        if (!userSnap || typeof userSnap !== 'object') return tourist;
+        return {
+          ...tourist,
+          gender: userSnap.gender || tourist.gender || '',
+          nationality: userSnap.nationality || tourist.nationality || '',
+          religion: userSnap.religion || tourist.religion || '',
+          address: userSnap.address || tourist.address || '',
+          dateOfBirth: userSnap.dateOfBirth || tourist.dateOfBirth || '',
+          age: userSnap.age || tourist.age || '',
+          birthMonth: userSnap.dateOfBirth
+            ? new Date(`${userSnap.dateOfBirth}T00:00:00`).toLocaleString('en-US', { month: 'long' })
+            : tourist.birthMonth || '',
+        };
+      } catch (err) {
+        console.warn('Failed to hydrate tourist profile details:', err);
+        return tourist;
+      }
+    }));
+
     this.selectedTourist = {
       name:        session.touristName,
       email:       session.email,
@@ -389,9 +435,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
       tourDate:    session.tourDate,
       guideName:   session.guideName,
       tourists:    session.tourists,
-      touristList: full?.touristList?.length
-        ? full.touristList
-        : [{ name: session.touristName, email: session.email }]
+      touristList: hydratedTouristList
     };
     this.showTouristModal = true;
   }

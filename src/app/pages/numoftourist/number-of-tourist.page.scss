@@ -436,13 +436,16 @@ ion-content {
 
 .bar-group {
   display: flex;
-  gap: 4px;
   align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
   height: 100%;
+  min-width: 52px;
 }
 
 .bar {
-  width: 30px;
+  width: 18px;
+  min-height: 0;
   border-radius: 4px 4px 0 0;
   position: relative;
   transition: height 0.3s ease;
@@ -466,6 +469,10 @@ ion-content {
   font-size: 10px;
   color: #7f8c8d;
   white-space: nowrap;
+}
+
+.bar-value--tour {
+  top: -18px;
 }
 
 .chart-labels {

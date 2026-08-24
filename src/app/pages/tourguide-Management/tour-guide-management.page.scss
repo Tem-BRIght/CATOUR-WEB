@@ -1056,6 +1056,19 @@ th {
   &:hover { background: #219150; }
 }
 
+.btn-cancel-slot {
+  align-self: flex-end;
+  padding: 8px 14px;
+  border: 1px solid #dfe3e8;
+  border-radius: 6px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 /* List of added slots */
 .avail-slots-list {
   margin-top: 14px;
@@ -1084,15 +1097,28 @@ th {
     padding: 2px 7px;
     border-radius: 10px;
   }
-  .slot-remove {
+  .slot-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin-left: auto;
+  }
+
+  .slot-edit,
+  .slot-remove {
     background: none;
     border: none;
-    font-size: 18px;
-    color: #c0392b;
+    font-size: 12px;
+    font-weight: 700;
     cursor: pointer;
-    line-height: 1;
-    padding: 0 4px;
+    padding: 3px 4px;
+  }
+
+  .slot-edit { color: #2563eb; }
+
+  .slot-remove {
+    background: none;
+    color: #c0392b;
     &:hover { color: #922b21; }
   }
 }
@@ -1105,7 +1131,11 @@ th {
 }
 
 @media (max-width: 600px) {
-  .avail-input-row { flex-direction: column; .btn-add-slot { width: 100%; } }
+  .avail-input-row {
+    flex-direction: column;
+    .btn-add-slot,
+    .btn-cancel-slot { width: 100%; }
+  }
 }
 
 /* ── Assign modal two‑column layout ───────────────────────────────────── */

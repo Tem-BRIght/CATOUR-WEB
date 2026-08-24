@@ -8,6 +8,7 @@ import {
   collectionGroup,
   query,
   orderBy,
+  limit,
   where,
   doc,
   setDoc,
@@ -172,6 +173,46 @@ export class FirebaseService {
     return new Observable(subscriber => {
       const unsubscribe = this.onValue(path, data => subscriber.next(data));
       return unsubscribe;
+    });
+  }
+
+  /** Listen to a bounded collection query without materializing its history. */
+  listenToCollectionQuery(
+    path: string,
+    options: {
+      orderByField?: string;
+      direction?: 'asc' | 'desc';
+      maxItems?: number;
+      whereIn?: { field: string; values: any[] };
+    } = {}
+  ): Observable<any> {
+    return new Observable(subscriber => {
+      try {
+        const constraints = [];
+        if (options.whereIn) {
+          constraints.push(where(options.whereIn.field, 'in', options.whereIn.values));
+        }
+        if (options.orderByField) {
+          constraints.push(orderBy(options.orderByField, options.direction ?? 'desc'));
+        }
+        if (options.maxItems) {
+          constraints.push(limit(options.maxItems));
+        }
+
+        const collectionQuery = query(this.getCollectionRef(path), ...constraints);
+        const unsubscribe = onSnapshot(collectionQuery, snapshot => {
+          const data: { [key: string]: any } = {};
+          snapshot.forEach(docSnap => {
+            data[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
+          });
+          subscriber.next(data);
+        }, err => subscriber.error(err));
+
+        return unsubscribe;
+      } catch (err) {
+        subscriber.error(err);
+        return () => {};
+      }
     });
   }
 

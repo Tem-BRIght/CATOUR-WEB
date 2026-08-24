@@ -266,7 +266,12 @@
               <label class="avail-label" for="slot-max-spots">Max Spots</label>
               <input id="slot-max-spots" name="slotMaxSpots" class="form-control" type="number" [(ngModel)]="newSlot.maxSpots" min="1" value="10">
             </div>
-            <button class="btn-add-slot" (click)="addAvailabilitySlot()">+ Add Slot</button>
+            <button class="btn-add-slot" (click)="addAvailabilitySlot()">
+              {{ editingSlotIndex === null ? '+ Add Slot' : 'Update Slot' }}
+            </button>
+            <button *ngIf="editingSlotIndex !== null" type="button" class="btn-cancel-slot" (click)="editingSlotIndex = null; newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 }">
+              Cancel
+            </button>
           </div>
 
           <div class="avail-slots-list" *ngIf="availabilitySlots.length > 0">
@@ -274,7 +279,10 @@
               <span class="slot-date">{{ slot.date | date:'MMM d, y' }}</span>
               <span class="slot-time">{{ slot.startTime }} – {{ slot.endTime }}</span>
               <span class="slot-duration" *ngIf="slot.duration"> {{ slot.duration }}</span>
-              <button class="slot-remove" aria-label="Remove slot" (click)="removeAvailabilitySlot(i)"></button>
+              <div class="slot-actions">
+                <button type="button" class="slot-edit" aria-label="Edit slot" (click)="editAvailabilitySlot(i)">Edit</button>
+                <button type="button" class="slot-remove" aria-label="Delete slot" (click)="removeAvailabilitySlot(i)">Delete</button>
+              </div>
             </div>
           </div>
           <p class="avail-empty-hint" *ngIf="availabilitySlots.length === 0">No slots added yet. Use the fields above to add at least one.</p>

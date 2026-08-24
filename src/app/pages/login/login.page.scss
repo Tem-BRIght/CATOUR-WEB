@@ -99,6 +99,18 @@ ion-input {
   font-weight: 500;
 }
 
+.login-status {
+  min-height: 16px;
+  margin-top: 6px;
+  color: #666;
+  font-size: 12px;
+  text-align: center;
+}
+
+.login-status--error {
+  color: #dc2626;
+}
+
 /* Create account row */
 .create-account-row {
   display: flex;

@@ -508,7 +508,7 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.initMap(), 0);
+    setTimeout(() => this.initMap(), 1200);
   }
 
   ngOnDestroy(): void {
@@ -622,6 +622,7 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
 
     const el = document.getElementById('dashboard-map');
     if (!el) return;
+    (el as HTMLElement).style.touchAction = 'none';
 
     const center = { lat: 14.58, lng: 121.085 };
     const loader = new Loader({
@@ -1461,8 +1462,6 @@ this.updateCurrentSeasonBadge();
             this.isGrowthLoading = false;
           }
 
-          this.buildSeasonalDestinationInsights(visitDocsAll);
-          this.buildSeasonalInsights(visitDocsAll);
           this.refreshMonitoringSpots();
           this.buildPeakHoursFromVisitDocs(visitDocsToday);
 
@@ -1514,6 +1513,10 @@ this.updateCurrentSeasonBadge();
             this.destinations = destDocs.map((d: any) => ({ ...d, id: d.id ?? '' }));
             this.destNames = {};
             destDocs.forEach((d: any) => { const id = d.id ?? ''; if (id) this.destNames[id] = d.name || d.title || id; });
+            const currentVisits = this.filterVisitsToCurrentDestinations(visitDocsAll);
+            this.buildPopularDestinationsForYear(currentVisits, this.selectedPopularYear);
+            this.buildSeasonalDestinationInsights(currentVisits);
+            this.buildSeasonalInsights(currentVisits);
             if (this.pendingFeedbackDocs) this.computeSatisfactionStats(this.pendingFeedbackDocs);
             if (this.reviewFallbackActive) this.startReviewFallback();
             this.refreshMonitoringSpots();
@@ -1570,28 +1573,6 @@ this.updateCurrentSeasonBadge();
         }
       });
 
-    // Visitor Growth Over Time — real-time listener on the `visitorGrowth` collection.
-    // Each document: { month: "YYYY-MM", count: <number> }
-    // If the collection is empty the seeder (triggered by the sessions sub above)
-    // will populate it from session dates; the listener will fire again automatically.
-    this.firebaseService.listenToData('visitorGrowth')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (growthData: any) => {
-          if (!this.visitorGrowthFromVisits) {
-            this.visitorGrowthBars = this.buildGrowthBars(growthData);
-            this.computeGrowthTrend();
-          }
-          this.isGrowthLoading = false;
-        },
-        error: () => {
-          if (!this.visitorGrowthFromVisits) {
-            this.visitorGrowthBars = this.buildGrowthBars(null);
-            this.computeGrowthTrend();
-          }
-          this.isGrowthLoading = false;
-        }
-      });
   }
 
   // ── Visitor growth helpers ────────────────────────────────────────────────
@@ -1714,14 +1695,39 @@ this.updateCurrentSeasonBadge();
   }
 
   private getVisitDestinationName(visit: any): string {
-    return (
-      visit.destinationTop ??
-      visit.destinationName ??
-      visit.destination ??
-      visit.placeName ??
-      visit.place ??
-      'Unknown'
+    const explicitName = [
+      visit.destinationTop,
+      visit.destinationName,
+      visit.destination,
+      visit.placeName,
+      visit.place,
+    ].find(value => typeof value === 'string' && value.trim());
+
+    if (explicitName) return explicitName.trim();
+
+    const destinationId = String(visit.destinationId ?? '').trim();
+    return destinationId ? (this.destNames[destinationId] || destinationId) : 'Unknown';
+  }
+
+  private filterVisitsToCurrentDestinations(visits: any[]): any[] {
+    const currentNames = new Set(
+      Object.values(this.destNames).map(name => String(name).trim().toLowerCase())
     );
+
+    return visits.filter(visit => {
+      const destinationId = String(visit.destinationId ?? '').trim();
+      if (destinationId) return Boolean(this.destNames[destinationId]);
+
+      const destinationName = [
+        visit.destinationTop,
+        visit.destinationName,
+        visit.destination,
+        visit.placeName,
+        visit.place,
+      ].find(value => typeof value === 'string' && value.trim());
+
+      return Boolean(destinationName && currentNames.has(destinationName.trim().toLowerCase()));
+    });
   }
 
   private getVisitUniqueId(visit: any): string {
