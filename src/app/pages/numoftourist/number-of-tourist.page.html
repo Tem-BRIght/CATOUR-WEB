@@ -16,7 +16,7 @@
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-details">
-          <span class="stat-label">Total Tourist Accounts (Latest Month)</span>
+          <span class="stat-label">{{ selectedPeriod === 'weekly' ? 'Total Tourists (Latest Week)' : 'Total Tourists (Latest Month)' }}</span>
           <span class="stat-number">{{ totalTouristsToday }}</span>
           <span class="stat-change positive" *ngIf="totalTouristsChange > 0">
             +{{ totalTouristsChange }}%
@@ -39,7 +39,7 @@
     <div class="charts-grid">
       <div class="card wide">
         <div class="card-header">
-          <h4>Monthly Tourist Account Trends</h4>
+          <h4>{{ selectedPeriod === 'weekly' ? 'Weekly Tourists and Tours Trends' : selectedPeriod === 'monthly' ? 'Monthly Tourists and Tours Trends' : 'Yearly Tourists and Tours Trends' }}</h4>
           <div class="year-select-group">
             <label for="analytics-year" class="sr-only">Select year</label>
             <select id="analytics-year" class="year-select"
@@ -53,7 +53,7 @@
         <div class="chart-container">
           <p *ngIf="monthlyData.length === 0 || getTotalTourists() === 0"
              class="empty-state empty-state--chart">
-            No tourist account data found for {{ selectedYear }}.
+            No tourist data found for {{ selectedYear }}.
           </p>
 
           <div class="bar-chart" *ngIf="getTotalTourists() > 0">
@@ -76,7 +76,7 @@
           </div>
 
           <div class="chart-legend" *ngIf="getTotalTourists() > 0">
-            <span>Tourist and Tour Month Bar Graph</span>
+            <span>{{ selectedPeriod === 'weekly' ? 'Tourists and Tours by Week' : selectedPeriod === 'monthly' ? 'Tourists and Tours by Month' : 'Tourists and Tours by Year' }}</span>
           </div>
         </div>
       </div>

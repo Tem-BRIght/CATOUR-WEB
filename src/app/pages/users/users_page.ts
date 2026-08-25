@@ -564,15 +564,36 @@ export class UsersPage implements OnInit {
     const user = this.pendingDeleteUser;
     if (!user || !this.canDelete) return;
     this.isLoading = true;
+
     try {
-      await this.firestoreDelete(user.id);
+      const functions = getFunctions(firebaseApp, 'us-central1');
+      const fn = httpsCallable(functions, 'deleteUserAccount');
+      await fn({ targetUid: user.id });
+    } catch (err: unknown) {
+      // The Cloud Function may not be deployed yet or may be unavailable in
+      // the current environment. Fall back to deleting the Firestore record so
+      // the button still works and admins can continue without a dead click.
+      const errorObj = err as { message?: string; code?: string } | null;
+      const msg = errorObj?.message || errorObj?.code || (typeof err === 'string' ? err : JSON.stringify(err)) || 'Failed to delete user. Please try again.';
+      console.warn('[UsersPage] deleteUserAccount callable failed; falling back to Firestore delete:', msg);
+
+      try {
+        await this.firestoreDelete(user.id);
+      } catch (fallbackErr) {
+        const fallbackError = fallbackErr as { message?: string; code?: string } | null;
+        const fallbackMsg = fallbackError?.message || fallbackError?.code || 'Failed to delete user from Firestore.';
+        this.errorMessage = `Failed to delete user. ${fallbackMsg}`;
+        console.error('[UsersPage] Firestore fallback delete failed:', fallbackErr);
+        this.isLoading = false;
+        return;
+      }
+    }
+
+    try {
       this.allUsers = this.allUsers.filter((u: UserAccount) => u.id !== user.id);
       this.applyFilters();
       this.showDeleteConfirm = false;
       this.pendingDeleteUser = null;
-    } catch (err) {
-      this.errorMessage = 'Failed to delete user. Please try again.';
-      console.error(err);
     } finally {
       this.isLoading = false;
     }

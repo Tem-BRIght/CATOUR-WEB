@@ -97,6 +97,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   private rawUsers:        any[]                  = [];
   private rawDestinations: any[]                  = [];
   private visitsMap:       Map<string, number>    = new Map();
+  private rawVisits:       any[]                  = [];
 
   constructor(
     private authService:     AuthService,
@@ -162,6 +163,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       .subscribe({
         next: (data: Record<string, any> | null) => {
           const countMap = new Map<string, number>();
+          // store raw visits for time-based aggregation
+          this.rawVisits = data ? Object.values(data) : [];
           if (data) {
             Object.values(data).forEach((v: any) => {
               const title = v.destinationTop as string | undefined;
@@ -204,37 +207,87 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   // ─── Data processing ───────────────────────────────────────────────────────
 
   processAccounts() {
-    // Filter to the selected year using timestamp-aware parsing of user account creation
-    const yearSessions = this.rawUsers.filter(b => {
-      const d = this.parseDate(b.createdAt ?? b.tourDate ?? b.date ?? b.timestamp);
-      return d ? d.getFullYear() === this.selectedYear : false;
-    });
+    // Prefer visits (QR scans) as the "tourists" data source. Fall back to user accounts
+    // when visit data is not available.
+    const visitsForYear = this.rawVisits
+      .map(v => ({ raw: v, date: this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt) }))
+      .filter(x => x.date && x.date.getFullYear() === this.selectedYear) as { raw: any; date: Date }[];
 
-    // Aggregate account counts per calendar month
-    const monthMap: Record<number, { tourists: number; tours: number }> = {};
-    for (let i = 0; i < 12; i++) monthMap[i] = { tourists: 0, tours: 0 };
+    let result: MonthlyData[];
 
-    yearSessions.forEach(b => {
-      const d = this.parseDate(b.createdAt ?? b.tourDate ?? b.date ?? b.timestamp);
-      if (!d) return;
-      const m = d.getMonth();
-      monthMap[m].tourists += 1;
-      monthMap[m].tours    += 0;
-    });
+    if (this.selectedPeriod === 'weekly') {
+      const monthIndex = this.getLatestMonthIndex();
+      if (visitsForYear.length > 0) {
+        result = this.buildWeeklyDataForMonth(monthIndex, visitsForYear.map(v => v.date));
+      } else {
+        const accountsForYear = this.rawUsers
+          .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
+          .filter((d): d is Date => !!d && d.getFullYear() === this.selectedYear);
+        result = this.buildWeeklyDataForMonth(monthIndex, accountsForYear);
+      }
+    } else if (this.selectedPeriod === 'yearly') {
+      const yearlyMap: Record<number, { tourists: number; tours: number }> = {};
+      this.availableYears.forEach(year => yearlyMap[year] = { tourists: 0, tours: 0 });
 
-    // Build MonthlyData array and compute month-over-month growth
-    const result: MonthlyData[] = MONTH_LABELS.map((label, i) => ({
-      month:    label,
-      tourists: monthMap[i].tourists,
-      tours:    monthMap[i].tours,
-      growth:   0
-    }));
+      const visitDates = this.rawVisits
+        .map(v => this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt))
+        .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
 
-    for (let i = 1; i < result.length; i++) {
-      const prev = result[i - 1].tourists;
-      result[i].growth = prev > 0
-        ? Math.round(((result[i].tourists - prev) / prev) * 1000) / 10
-        : 0;
+      const userDates = this.rawUsers
+        .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
+        .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
+
+      const datesForYearly = visitDates.length > 0 ? visitDates : userDates;
+      datesForYearly.forEach(d => {
+        const y = d.getFullYear();
+        if (yearlyMap[y]) yearlyMap[y].tourists += 1;
+      });
+
+      result = this.availableYears.map((year, index) => ({
+        month: String(year),
+        tourists: yearlyMap[year]?.tourists ?? 0,
+        tours: yearlyMap[year]?.tours ?? 0,
+        growth: 0
+      }));
+
+      for (let i = 1; i < result.length; i++) {
+        const prev = result[i - 1].tourists;
+        result[i].growth = prev > 0
+          ? Math.round(((result[i].tourists - prev) / prev) * 1000) / 10
+          : 0;
+      }
+    } else {
+      const monthMap: Record<number, { tourists: number; tours: number }> = {};
+      for (let i = 0; i < 12; i++) monthMap[i] = { tourists: 0, tours: 0 };
+
+      if (visitsForYear.length > 0) {
+        visitsForYear.forEach(v => {
+          const m = v.date.getMonth();
+          monthMap[m].tourists += 1;
+        });
+      } else {
+        const accountsForYear = this.rawUsers
+          .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
+          .filter((d): d is Date => !!d && d.getFullYear() === this.selectedYear);
+        accountsForYear.forEach(d => {
+          const m = d.getMonth();
+          monthMap[m].tourists += 1;
+        });
+      }
+
+      result = MONTH_LABELS.map((label, i) => ({
+        month: label,
+        tourists: monthMap[i].tourists,
+        tours: monthMap[i].tours,
+        growth: 0
+      }));
+
+      for (let i = 1; i < result.length; i++) {
+        const prev = result[i - 1].tourists;
+        result[i].growth = prev > 0
+          ? Math.round(((result[i].tourists - prev) / prev) * 1000) / 10
+          : 0;
+      }
     }
 
     this.monthlyData = this.trimByPeriod(result);
@@ -249,18 +302,50 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     return 11; // December for previous years
   }
 
-  private trimByPeriod(data: MonthlyData[]): MonthlyData[] {
-    const latestMonth = this.getLatestMonthIndex();
+  private buildWeeklyDataForMonth(monthIndex: number, dateArray: Date[]): MonthlyData[] {
+    const monthDates = dateArray.filter(d => d.getMonth() === monthIndex);
 
+    const daysInMonth = new Date(this.selectedYear, monthIndex + 1, 0).getDate();
+    const totalWeeks = Math.max(4, Math.ceil(daysInMonth / 7));
+    const weekMap: Record<number, { tourists: number; tours: number }> = {};
+
+    for (let i = 1; i <= totalWeeks; i++) {
+      weekMap[i] = { tourists: 0, tours: 0 };
+    }
+
+    monthDates.forEach(d => {
+      const weekNumber = Math.min(Math.ceil(d.getDate() / 7), totalWeeks);
+      weekMap[weekNumber].tourists += 1;
+    });
+
+    const result: MonthlyData[] = Array.from({ length: totalWeeks }, (_, index) => ({
+      month: `Week ${index + 1}`,
+      tourists: weekMap[index + 1].tourists,
+      tours: weekMap[index + 1].tours,
+      growth: 0
+    }));
+
+    for (let i = 1; i < result.length; i++) {
+      const prev = result[i - 1].tourists;
+      result[i].growth = prev > 0
+        ? Math.round(((result[i].tourists - prev) / prev) * 1000) / 10
+        : 0;
+    }
+
+    return result;
+  }
+
+  private trimByPeriod(data: MonthlyData[]): MonthlyData[] {
     switch (this.selectedPeriod) {
-      case 'weekly': {
-        const start = Math.max(0, latestMonth - 3);
-        return data.slice(start, latestMonth + 1);
-      }
+      case 'weekly':
+        return data;
       case 'monthly': {
+        const latestMonth = this.getLatestMonthIndex();
         const start = Math.max(0, latestMonth - 5);
         return data.slice(start, latestMonth + 1);
       }
+      case 'yearly':
+        return data;
       default:
         return data;
     }

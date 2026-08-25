@@ -52,6 +52,7 @@ interface TourGuide {
   firstName:          string;
   email:              string;
   phone:              string;
+  birthdate:          number | string; 
   age:                number | string;
   gender:             string;
   nationality:        string;
@@ -121,6 +122,7 @@ export class TourGuideManagementPage implements OnInit {
     lastName:           '',
     firstName:          '',
     get name(): string { return `${this.firstName} ${this.lastName}`.trim(); },
+    birthdate:          '' as string | number,
     age:                '' as string | number,
     gender:             '',
     email:              '',
@@ -482,6 +484,7 @@ export class TourGuideManagementPage implements OnInit {
           firstName:          data['firstName']          || '',
           email:              data['email']              || '',
           phone:              data['phone']              || '',
+          birthdate:          data['birthdate']          || '',
           age:                data['age']                || '',
           gender:             data['gender']             || '',
           nationality:        data['nationality']        || '',
@@ -629,6 +632,7 @@ export class TourGuideManagementPage implements OnInit {
     this.guideForm.id                 = '';
     this.guideForm.lastName           = '';
     this.guideForm.firstName          = '';
+    this.guideForm.birthdate          = '';
     this.guideForm.age                = '';
     this.guideForm.gender             = '';
     this.guideForm.email              = '';
@@ -659,6 +663,7 @@ export class TourGuideManagementPage implements OnInit {
     this.guideForm.gender             = guide.gender;
     this.guideForm.email              = guide.email;
     this.guideForm.phone              = guide.phone;
+    this.guideForm.birthdate          = guide.birthdate;
     this.guideForm.verifiedEmail      = false;
     this.guideForm.nationality        = guide.nationality;
     this.guideForm.region             = guide.region;
@@ -721,6 +726,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               this.guideForm.city,
           district:           this.guideForm.district,
           barangay:           this.guideForm.barangay,
+          birthdate:          this.guideForm.birthdate,
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
           availabilityStatus: this.guideForm.availabilityStatus,
@@ -735,6 +741,7 @@ export class TourGuideManagementPage implements OnInit {
         await updateDoc(doc(this.db, this.USERS_COLL, this.guideForm.id), {
           'name.firstname': this.guideForm.firstName.trim(),
           'name.surname':   this.guideForm.lastName.trim(),
+          birthdate:        this.guideForm.birthdate,
           age:              this.guideForm.age,
           gender:           this.guideForm.gender,
           contactNumber:    this.guideForm.phone,
@@ -796,6 +803,7 @@ export class TourGuideManagementPage implements OnInit {
           firstName:          this.guideForm.firstName.trim(),
           email:              this.guideForm.email.trim(),
           phone:              this.guideForm.phone,
+          birthdate:          this.guideForm.birthdate,
           age:                this.guideForm.age,
           gender:             this.guideForm.gender,
           nationality:        this.guideForm.nationality,
@@ -823,6 +831,7 @@ export class TourGuideManagementPage implements OnInit {
           age:                this.guideForm.age,
           gender:             this.guideForm.gender,
           nationality:        this.guideForm.nationality,
+          birthdate:          this.guideForm.birthdate,
           address: {
             region:   this.guideForm.region,
             city:     this.guideForm.city,
@@ -847,6 +856,7 @@ export class TourGuideManagementPage implements OnInit {
           firstName:          this.guideForm.firstName.trim(),
           email:              this.guideForm.email.trim(),
           phone:              this.guideForm.phone,
+          birthdate:          this.guideForm.birthdate,
           age:                this.guideForm.age,
           gender:             this.guideForm.gender,
           nationality:        this.guideForm.nationality,

@@ -174,8 +174,9 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
   private destImages: Record<string, string> = {}; 
   private db: Firestore = getFirestore(firebaseApp);
 
-  // Real-time listener unsubscribe handle
+  // Real-time listener unsubscribe handles
   private reviewsUnsub: Unsubscribe | null = null;
+  private destListenerUnsub: Unsubscribe | null = null;
 
   constructor(
     private authService: AuthService,
@@ -187,6 +188,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
     this.setPermissions();
     this.isSuperAdmin = this.authService.isSuperAdmin();
     await this.buildDestNameMap();
+    this.subscribeDestinationUpdates();
     this.subscribeReviews();
     this.subscribeGuideFeedback();
   }
@@ -194,6 +196,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.reviewsUnsub?.();
     this.guideFeedbackUnsub?.();
+    this.destListenerUnsub?.();
   }
 
   // ── Date helpers ──────────────────────────────────────────────────────────
@@ -211,11 +214,32 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
       destSnap.docs.forEach(d => {
         const data = d.data();
         this.destNames[d.id] = data['name'] || data['title'] || d.id;
-        this.destImages[d.id] = data['imageUrl'] || '';  // ← add this
-
+        this.destImages[d.id] = data['imageUrl'] || '';
       });
     } catch (err) {
       console.error('[feedback-rating] Error fetching destinations:', err);
+    }
+  }
+
+  /**
+   * Subscribe to real-time destination updates so the name map stays fresh
+   * when destinations are created, renamed, or deleted.
+   */
+  private subscribeDestinationUpdates() {
+    try {
+      this.destListenerUnsub = onSnapshot(
+        collection(this.db, 'destinations'),
+        snap => {
+          snap.docs.forEach(d => {
+            const data = d.data();
+            this.destNames[d.id] = data['name'] || data['title'] || d.id;
+            this.destImages[d.id] = data['imageUrl'] || '';
+          });
+        },
+        err => console.error('[feedback-rating] destination listener error:', err)
+      );
+    } catch (err) {
+      console.error('[feedback-rating] subscribeDestinationUpdates failed:', err);
     }
   }
 
@@ -311,8 +335,15 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
 
   private docToFeedback(d: QueryDocumentSnapshot<DocumentData>): Feedback {
     const data   = d.data() as any;
-    const destId = (d.ref.parent?.parent?.id) ?? '';
-    const destName = this.destNames[destId] || destId || 'Unknown Destination';
+    const destId = (d.ref.parent?.parent?.id) ?? data['destinationId'] ?? '';
+    const destName = (
+      data['destinationName'] ||
+      data['destName'] ||
+      data['placeName'] ||
+      this.destNames[destId] ||
+      destId ||
+      'Unknown Destination'
+    );
 
     const isAnon = !!data['anonymous'];
     const rating = typeof data['overallRating'] === 'number'

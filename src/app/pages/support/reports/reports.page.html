@@ -7,6 +7,7 @@
           <th>ID</th>
           <th>User</th>
           <th>Details</th>
+          <th>Screenshot</th>
           <th>Date</th>
           <th>Status</th>
           <th>Actions</th>
@@ -17,6 +18,12 @@
           <td>{{ i + 1 }}</td>
           <td>{{ r.userName || r.userEmail || 'Unknown' }}</td>
           <td class="details">{{ r.details || r.message || '' }}</td>
+          <td class="screenshot">
+            <a *ngIf="r.screenshotUrl" [href]="r.screenshotUrl" target="_blank" rel="noopener noreferrer">
+              <img [src]="r.screenshotUrl" alt="Tourist report screenshot" />
+            </a>
+            <span *ngIf="!r.screenshotUrl">None</span>
+          </td>
           <td>{{ createdAtDate(r.createdAt) | date:'medium' }}</td>
           <td>{{ r.status || 'new' }}</td>
           <td>

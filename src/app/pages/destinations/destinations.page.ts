@@ -79,7 +79,7 @@ export class DestinationsPage implements OnInit {
   stats: StatItem[] = [];
   rankMap = new Map<string, number>();
   currentPage = 1;
-  itemsPerPage = 6;
+  itemsPerPage = 12;
   showContentModal = false;
   showDeleteConfirm = false;
   showTempCloseModal = false;
