@@ -50,7 +50,13 @@
                 <td><span class="session-id">{{ session.id }}</span></td>
                 <td>{{ session.guideName }}</td>
                 <td>{{ session.tourDate }}</td>
-                <td>{{ formatTime(session.startTime) }} - {{ formatTime(session.endTime) }}<br><small>{{ session.duration }}</small></td>
+                <td>
+                  {{ formatTime(session.startTime) }} - {{ formatTime(session.endTime) || '—' }}
+                  <br>
+                  <small>
+                    {{ session.duration || 'End time: ' + (formatTime(session.endTime) || '—') }}
+                  </small>
+                </td>
                 <td class="text-center">{{ session.tourists }}</td>
                 <td>
                   <span class="status-badge"
@@ -59,6 +65,9 @@
                         [class.cancelled]="session.status === 'Cancelled'">
                     {{ session.status }}
                   </span>
+                  <small *ngIf="session.status === 'Cancelled' && session.cancelReason" class="cancel-reason">
+                    Reason: {{ session.cancelReason }}
+                  </small>
                 </td>
                 <td class="text-center">
                   <button class="action-link view" (click)="viewTouristInfo(session)">View</button>
@@ -100,6 +109,7 @@
                 <th>Date</th>
                 <th>Time</th>
                 <th class="text-center">Spots Left</th>
+                
               </tr>
             </thead>
             <tbody>
@@ -124,6 +134,10 @@
           </div>
           <div class="modal-body" *ngIf="selectedTourist">
             <div class="session-summary">
+              <div class="summary-item">
+                <span class="summary-label">Tourist Name</span>
+                <span class="summary-value">{{ getSelectedTouristNames() }}</span>
+              </div>
               <div class="summary-item">
                 <span class="summary-label">Destination</span>
                 <span class="summary-value">{{ selectedTourist.destination }}</span>

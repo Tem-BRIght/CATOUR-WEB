@@ -45,6 +45,7 @@ interface Session {
   duration: string;
   tourists: number;
   status: 'On-going' | 'Completed' | 'Cancelled';
+  cancelReason?: string;
   touristList?: Tourist[];
   createdAt?: string;
 }
@@ -231,6 +232,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
         duration:     this.formatDuration(raw.startTime, raw.endTime),
       tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
       status:      this.mapSessionStatus(raw.status),
+      cancelReason: raw.cancelReason ?? '',
       touristList: touristEntries,
       createdAt:   raw.createdAt ?? ''
     };
@@ -428,16 +430,32 @@ export class TourGuidePage implements OnInit, OnDestroy {
       }
     }));
 
+    const visibleNames = hydratedTouristList
+      .map((tourist) => tourist.name)
+      .filter((name): name is string => !!name && name.trim().length > 0);
+
     this.selectedTourist = {
-      name:        session.touristName,
-      email:       session.email,
+      name: visibleNames[0] || session.touristName || 'Tourist',
+      email: session.email,
       destination: session.destination,
-      tourDate:    session.tourDate,
-      guideName:   session.guideName,
-      tourists:    session.tourists,
+      tourDate: session.tourDate,
+      guideName: session.guideName,
+      tourists: session.tourists,
       touristList: hydratedTouristList
     };
     this.showTouristModal = true;
+  }
+
+  getSelectedTouristNames(): string {
+    if (!this.selectedTourist?.touristList?.length) {
+      return this.selectedTourist?.name || '—';
+    }
+
+    const names = this.selectedTourist.touristList
+      .map((tourist) => tourist.name)
+      .filter((name): name is string => !!name && name.trim().length > 0);
+
+    return names.length > 0 ? names.join(', ') : this.selectedTourist.name || '—';
   }
 
   closeModal() {
@@ -449,13 +467,25 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   async cancelSession(sessionId: string) {
     if (!this.canUpdateSession) return;
-    if (!confirm('Are you sure you want to cancel this session?')) return;
+
+    const reason = window.prompt('Enter a valid reason for cancelling this session. This will be shown to the tourist.', '');
+    if (reason === null) return;
+
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      alert('Please provide a valid cancellation reason before continuing.');
+      return;
+    }
 
     this.isLoading = true;
     try {
       await this.firebaseService.updateData(
         `${this.COLLECTION}/${sessionId}`,
-        { status: 'Cancelled' }
+        {
+          status: 'Cancelled',
+          cancelReason: trimmedReason,
+          cancelledAt: new Date().toISOString(),
+        }
       );
       // The real-time listener will automatically refresh allSession & filteredSession
     } catch (err) {

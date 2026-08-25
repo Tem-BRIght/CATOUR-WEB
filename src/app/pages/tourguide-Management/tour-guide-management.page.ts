@@ -74,7 +74,18 @@ interface TourGuide {
 }
 
 interface Destination { id: string; name: string; }
-interface ScannedTourist { id: string; name: string; email: string; }
+interface ScannedTourist {
+  id: string;
+  name: string;
+  email: string;
+  gender?: string;
+  nationality?: string;
+  religion?: string;
+  dateOfBirth?: string;
+  age?: number | string;
+  birthMonth?: string;
+  address?: string;
+}
 
 function buildTempPassword(lastName: string, age: string | number): string {
   const namePart = (lastName || 'Guide').replace(/\s+/g, '');
@@ -562,9 +573,16 @@ export class TourGuideManagementPage implements OnInit {
       const q        = query(collection(this.db, this.SCANNED_TOURISTS_COLL), where('guideId', '==', guideId));
       const snapshot = await getDocs(q);
       this.scannedTourists = snapshot.docs.map(d => ({
-        id:    d.data()['touristId'] || d.id,
-        name:  d.data()['name']      || '',
-        email: d.data()['email']     || '',
+        id:           d.data()['touristId'] || d.id,
+        name:         d.data()['name'] || '',
+        email:        d.data()['email'] || '',
+        gender:       d.data()['gender'] || '',
+        nationality:  d.data()['nationality'] || '',
+        religion:     d.data()['religion'] || '',
+        dateOfBirth:  d.data()['dateOfBirth'] || '',
+        age:          d.data()['age'] || '',
+        birthMonth:   d.data()['birthMonth'] || '',
+        address:      d.data()['address'] || '',
       }));
     } catch (err) {
       console.error('Error loading scanned tourists:', err);
@@ -1187,6 +1205,20 @@ export class TourGuideManagementPage implements OnInit {
 
     this.isLoading = true;
     try {
+      const touristRecords = selectedTourists.map((tourist) => ({
+        uid: tourist.id || '',
+        name: tourist.name || '',
+        email: tourist.email || '',
+        gender: tourist.gender || '',
+        nationality: tourist.nationality || '',
+        religion: tourist.religion || '',
+        dateOfBirth: tourist.dateOfBirth || '',
+        age: tourist.age || '',
+        birthMonth: tourist.birthMonth || '',
+        address: tourist.address || '',
+        joinedAt: new Date().toISOString(),
+      }));
+
       const docRef = await addDoc(collection(this.db, this.SESSIONS_COLL), {
         touristName:   selectedTourists[0]?.name  || '',
         email:         selectedTourists[0]?.email || '',
@@ -1195,9 +1227,10 @@ export class TourGuideManagementPage implements OnInit {
         destination:   destination?.name || 'Unknown',
         destinationId: this.scheduleForm.destinationId,
         tourDate:      this.formatTourDate(this.scheduleForm.tourDate),
-        tourists:      selectedTourists.length,
+        tourists:      touristRecords,
+        touristUids:   touristRecords.map((tourist) => tourist.uid).filter(Boolean),
         status:        'active',
-        touristList:   selectedTourists,
+        touristList:   touristRecords,
         createdAt:     new Date().toISOString(),
       });
       console.log('Created session with id:', docRef.id);
