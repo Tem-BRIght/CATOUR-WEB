@@ -20,6 +20,9 @@
           <td>{{ createdAtDate(t.createdAt) | date:'medium' }}</td>
           <td>{{ t.status || 'new' }}</td>
           <td>
+            <a [routerLink]="['/support/tickets', t.id, 'chat']">Open chat</a>
+            <span *ngIf="t.unreadByAdmin" class="unread-badge">Unread</span>
+            <span *ngIf="t.assignedAdminId" class="assignment-badge">Assigned</span>
             <button (click)="setStatus(t, 'in-progress')">In-Progress</button>
             <button (click)="setStatus(t, 'resolved')">Mark Resolved</button>
             <button (click)="deleteTicket(t)">Delete</button>

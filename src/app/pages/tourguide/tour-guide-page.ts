@@ -13,7 +13,7 @@ import { FirebaseService } from '../../services/firebase.service';
 import { normalizeTourTypeIds } from '../../utils/tour-type-utils';
 
 // ─── Firebase imports for transactions ────────────────────────────────────
-import { getFirestore, doc, runTransaction, collection, addDoc, getDoc } from 'firebase/firestore';
+import { getFirestore, doc, runTransaction, collection, addDoc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { environment } from '../../../environments/environment';
@@ -31,10 +31,12 @@ interface Tourist {
   age?: number | string;
   birthMonth?: string;
   address?: string;
+  status?: 'Reviewed' | 'Pending';
 }
 
 interface Session {
   id: string;
+  guideId: string;
   touristName: string;
   email: string;
   guideName: string;
@@ -45,6 +47,7 @@ interface Session {
   duration: string;
   tourists: number;
   status: 'On-going' | 'Completed' | 'Cancelled';
+  rawStatus?: 'pending' | 'active' | 'ended' | 'Cancelled';
   cancelReason?: string;
   touristList?: Tourist[];
   createdAt?: string;
@@ -73,6 +76,8 @@ interface AvailableSlot {
   sessionCount: number;
   availableSpots: number;
   slotIndex: number; // index in the guide's availabilitySlots array
+  sessionId?: string;
+  joinedTourists: number;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -175,13 +180,18 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.SessionSub = this.firebaseService
       .listenToCollectionQuery(this.COLLECTION, { maxItems: 500 })
       .subscribe({
-        next: (data: Record<string, any> | null) => {
+        next: async (data: Record<string, any> | null) => {
+          const feedbackSnapshot = await getDocs(collection(this.db, 'feedback'));
+          const reviewedKeys = new Set(feedbackSnapshot.docs.map((feedbackDoc) => {
+            const feedback = feedbackDoc.data() as any;
+            return `${feedback.sessionId}_${feedback.touristId}`;
+          }));
           if (!data) {
             this.allSession = [];
           } else {
             this.allSession = Object.keys(data).map((key) => {
               const raw = data[key];
-              return this.mapSession({ ...raw, id: key });
+              return this.mapSession({ ...raw, id: key }, reviewedKeys);
             }).sort((a, b) => this.compareSession(a, b));
           }
 
@@ -196,7 +206,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
   }
 
   /** Map raw Firestore data to the Session interface. */
-  private mapSession(raw: any): Session {
+  private mapSession(raw: any, reviewedKeys = new Set<string>()): Session {
     const touristEntries: Tourist[] = Array.isArray(raw.tourists)
       ? raw.tourists.map((t: any) => ({
           uid: t.uid ?? '',
@@ -209,6 +219,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
           age: t.age ?? '',
           birthMonth: t.birthMonth ?? '',
           address: t.address ?? '',
+          status: reviewedKeys.has(`${raw.id}_${t.uid}`) ? 'Reviewed' : 'Pending',
         }))
       : (Array.isArray(raw.touristList) ? raw.touristList : []);
 
@@ -222,6 +233,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
     return {
       id:          raw.id          ?? '',
+      guideId:     raw.guideId     ?? '',
       touristName: raw.touristName ?? raw.name ?? touristEntries[0]?.name ?? '',
       email:       raw.email       ?? touristEntries[0]?.email ?? '',
       guideName:   raw.guideName   ?? '',
@@ -232,6 +244,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
         duration:     this.formatDuration(raw.startTime, raw.endTime),
       tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
       status:      this.mapSessionStatus(raw.status),
+      rawStatus:   raw.status,
       cancelReason: raw.cancelReason ?? '',
       touristList: touristEntries,
       createdAt:   raw.createdAt ?? ''
@@ -273,6 +286,11 @@ export class TourGuidePage implements OnInit, OnDestroy {
         this.availableSlots = [];
         return;
       }
+      const sessionSnapshot = await getDocs(collection(this.db, this.COLLECTION));
+      const assignedSessions = sessionSnapshot.docs.map((sessionDoc) => ({
+        id: sessionDoc.id,
+        ...sessionDoc.data(),
+      })) as Session[];
       const today = new Date().toISOString().slice(0, 10);
       const slots: AvailableSlot[] = [];
 
@@ -290,6 +308,11 @@ export class TourGuidePage implements OnInit, OnDestroy {
               const tourTypeNames = tourTypeIds
                 .map((id: string) => this.allTourTypes.find(t => t.id === id)?.name || id)
                 .join(', ') || 'Unknown';
+              const slotStart = new Date(`${slot.date}T${slot.startTime}:00`).getTime();
+              const slotSession = assignedSessions.find((item) =>
+                item.guideId === guideId &&
+                new Date(item.startTime).getTime() === slotStart
+              );
 
               slots.push({
                 guideId,
@@ -302,7 +325,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
                 maxSpots: max,
                 sessionCount: session,
                 availableSpots: max - session,
-                slotIndex: index
+                slotIndex: index,
+                sessionId: slotSession?.id,
+                joinedTourists: slotSession?.touristList?.length || 0,
               });
             }
           }
@@ -323,11 +348,14 @@ export class TourGuidePage implements OnInit, OnDestroy {
   }
 
   // ─── Load tour types from Firestore ───────────────────────────────────────
-  formatTime(value: string): string {
+  formatTime(value: string, includeSeconds = false): string {
     if (!value) return '—';
     const date = new Date(value.includes('T') ? value : `1970-01-01T${value}:00`);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   }
 
   formatDuration(start: string, end: string): string {

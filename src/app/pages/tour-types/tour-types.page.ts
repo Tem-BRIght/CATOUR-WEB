@@ -63,13 +63,13 @@ export class TourTypesPage implements OnInit {
 
   constructor(private readonly authService: AuthService) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     this.isSuperAdmin = this.authService.isSuperAdmin();
     this.canCreate = this.isSuperAdmin;
     this.canUpdate = this.isSuperAdmin;
     this.canDelete = this.isSuperAdmin;
-    this.loadTourTypes();
-    this.loadDestinations();
+    await this.loadDestinations();
+    await this.loadTourTypes();
   }
 
   async loadTourTypes(): Promise<void> {

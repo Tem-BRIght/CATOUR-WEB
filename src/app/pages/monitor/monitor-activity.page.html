@@ -89,6 +89,9 @@
               <span class="timeline-time">{{ activity.time }}</span>
             </div>
             <p class="timeline-title">{{ activity.title }}</p>
+            <p class="timeline-session" [class.missing-session-id]="!activity.sessionId">
+              Session ID: {{ activity.sessionId || 'Unavailable' }}
+            </p>
           </div>
         </li>
       </ul>

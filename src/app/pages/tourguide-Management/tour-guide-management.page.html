@@ -211,14 +211,12 @@
                 *ngFor="let dest of allDestinations"
                 class="dest-check-row"
                 [class.selected]="isDestinationSelected(dest.id)"
-                [class.locked]="isDestinationLocked(dest.id)"
-                (click)="!isDestinationLocked(dest.id) && toggleDestinationSelection(dest.id)">
+                [class.locked]="true">
                 <span class="check-box">
                   <span *ngIf="isDestinationSelected(dest.id)" class="check-mark"></span>
                 </span>
                 <span class="dest-info"><strong>{{ dest.name }}</strong></span>
-                <span class="dest-badge" *ngIf="isDestinationSelected(dest.id)">Assigned</span>
-                <span class="dest-badge locked-badge" *ngIf="isDestinationLocked(dest.id)">Locked</span>
+                <span class="dest-badge" *ngIf="isDestinationSelected(dest.id)">Included</span>
               </label>
             </div>
             <div class="selection-count" *ngIf="selectedDestinationIds.length > 0">
@@ -271,7 +269,7 @@
             <button class="btn-add-slot" (click)="addAvailabilitySlot()">
               {{ editingSlotIndex === null ? '+ Add Slot' : 'Update Slot' }}
             </button>
-            <button *ngIf="editingSlotIndex !== null" type="button" class="btn-cancel-slot" (click)="editingSlotIndex = null; newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 }">
+            <button *ngIf="editingSlotIndex !== null" type="button" class="btn-cancel-slot" (click)="resetNewSlot()">
               Cancel
             </button>
           </div>

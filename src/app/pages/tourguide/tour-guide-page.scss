@@ -689,6 +689,25 @@ tr:hover {
   background: #f1f9ff;
 }
 
+.reviewed-status,
+.pending-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.reviewed-status {
+  color: #16803c;
+  background: #dcfce7;
+}
+
+.pending-status {
+  color: #b45309;
+  background: #fef3c7;
+}
+
 .tourist-table td:first-child {
   font-weight: 600;
   color: #3498db;

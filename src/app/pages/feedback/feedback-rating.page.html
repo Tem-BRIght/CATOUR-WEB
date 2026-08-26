@@ -288,7 +288,7 @@
               <tr>
                 <th>Tourist</th>
                 <th>Guide</th>
-                <th>Destination</th>
+                <th>Type Tour</th>
                 <th>Rating</th>
                 <th>Date</th>
                 <th class="text-center">Actions</th>
@@ -298,7 +298,7 @@
               <tr *ngFor="let fb of paginatedGuideFeedback">
                 <td>{{ fb.touristName }}</td>
                 <td>{{ fb.guideName }}</td>
-                <td>{{ fb.destinationName }}</td>
+                <td>{{ fb.tourTypeName }}</td>
                 <td>
                   <span class="rating-stars">{{ fb.rating }}</span>
                 </td>

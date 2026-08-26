@@ -63,6 +63,11 @@ export const routes: Routes = [
     canActivate: [AdminGuard]
   },
   {
+    path: 'support/tickets/:ticketId/chat',
+    loadComponent: () => import('./pages/support/tickets/ticket-chat.page').then(m => m.TicketChatPage),
+    canActivate: [AdminGuard]
+  },
+  {
     path: 'support/reports',
     loadComponent: () => import('./pages/support/reports/reports.page').then(m => m.SupportReportsPage),
     canActivate: [AdminGuard]

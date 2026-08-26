@@ -545,6 +545,21 @@ td {
   line-height: 1.4;
 }
 
+.timeline-session {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.timeline-session.missing-session-id {
+  color: #94a3b8;
+  font-family: inherit;
+  font-style: italic;
+}
+
 /* PEAK HOURS GRAPH - NEW */
 .peak-hours-graph {
   margin-top: 10px;

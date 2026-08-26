@@ -443,8 +443,8 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         ];
 
         const feedRows = [
-          ['Event', 'Time', 'Type'],
-          ...this.activities.map(a => [a.title, a.time, a.type]),
+          ['Event', 'Time', 'Type', 'Session ID'],
+          ...this.activities.map(a => [a.title, a.time, a.type, a.sessionId || '']),
         ];
 
         const wb = XLSX.utils.book_new();
@@ -465,7 +465,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         XLSX.utils.book_append_sheet(wb, wsTourists, 'Tourist Details');
 
         const wsFeed = XLSX.utils.aoa_to_sheet(feedRows);
-        wsFeed['!cols'] = [{ wch: 45 }, { wch: 18 }, { wch: 14 }];
+        wsFeed['!cols'] = [{ wch: 45 }, { wch: 18 }, { wch: 14 }, { wch: 24 }];
         XLSX.utils.book_append_sheet(wb, wsFeed, 'Live Activity Feed');
 
         XLSX.writeFile(wb, `activity_report_${new Date().toISOString().split('T')[0]}.xlsx`);

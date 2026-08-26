@@ -396,6 +396,25 @@
 .confirm-modal { width: min(460px, 100%); padding: 1.4rem; }
 .modal-header, .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem; border-bottom: 1px solid #edf1f6; }
 .modal-footer { justify-content: flex-end; border-bottom: 0; border-top: 1px solid #edf1f6; }
+
+.tour-type-destination-list {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid #edf1f5;
+  border-radius: 8px;
+}
+
+.tour-type-destination-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #edf1f5;
+}
+
+.tour-type-destination-option:last-child { border-bottom: 0; }
+.tour-type-destination-option input { accent-color: #3498db; }
+.tour-type-places { margin: 5px 0 0; color: #496b8b; font-size: 12px; }
 .modal-header h3, .confirm-modal h3 { margin: 0; color: #1f2a37; }
 .modal-close { border: 0; background: transparent; color: #64748b; font-size: 1.6rem; cursor: pointer; }
 .modal-body { padding: 1.25rem; }

@@ -200,6 +200,11 @@ export class TourGuideManagementPage implements OnInit {
     return h * 60 + m;
   }
 
+  resetNewSlot(): void {
+    this.editingSlotIndex = null;
+    this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+  }
+
   addAvailabilitySlot() {
     const { date, startTime, endTime, maxSpots } = this.newSlot;
     if (!date)      { alert('Please select a date.');       return; }
@@ -239,8 +244,7 @@ export class TourGuideManagementPage implements OnInit {
       const current = this.availabilitySlots[this.editingSlotIndex];
       this.availabilitySlots[this.editingSlotIndex] = { ...current, date, startTime, endTime, duration, maxSpots };
     }
-    this.editingSlotIndex = null;
-    this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+    this.resetNewSlot();
   }
 
   editAvailabilitySlot(index: number) {
@@ -258,8 +262,7 @@ export class TourGuideManagementPage implements OnInit {
     const previousSlots = [...this.availabilitySlots];
     this.availabilitySlots.splice(index, 1);
     if (this.editingSlotIndex === index) {
-      this.editingSlotIndex = null;
-      this.newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
+      this.resetNewSlot();
     } else if (this.editingSlotIndex !== null && this.editingSlotIndex > index) {
       this.editingSlotIndex -= 1;
     }
@@ -985,16 +988,7 @@ export class TourGuideManagementPage implements OnInit {
   }
 
   toggleDestinationSelection(destId: string) {
-    // Ignore toggles for destinations that are locked by the currently
-    // selected tour type.
-    if (this.isDestinationLocked(destId)) return;
-
-    const idx = this.selectedDestinationIds.indexOf(destId);
-    if (idx === -1) {
-      this.selectedDestinationIds.push(destId);
-    } else {
-      this.selectedDestinationIds.splice(idx, 1);
-    }
+    return;
   }
 
   isDestinationSelected(destId: string): boolean {
@@ -1009,14 +1003,7 @@ export class TourGuideManagementPage implements OnInit {
       }
     }
 
-    if (fromTypes.size === 0) {
-      this.selectedDestinationIds = [];
-      return;
-    }
-
-    const combined = new Set<string>(this.selectedDestinationIds || []);
-    fromTypes.forEach(id => combined.add(id));
-    this.selectedDestinationIds = Array.from(combined);
+    this.selectedDestinationIds = Array.from(fromTypes);
   }
 
   /**
@@ -1076,7 +1063,7 @@ export class TourGuideManagementPage implements OnInit {
           (type.destinations || []).forEach(id => fromTypes.add(id));
         }
       }
-      const finalDestIds = [...new Set([...this.selectedDestinationIds, ...fromTypes])];
+      const finalDestIds = Array.from(fromTypes);
 
       // Preserve existing occupancy data so saved assignments do not wipe current bookings
       const slotsWithCapacity = this.availabilitySlots.map(slot => ({

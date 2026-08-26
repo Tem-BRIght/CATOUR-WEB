@@ -117,15 +117,6 @@
           <label>Parking<select class="form-control" [(ngModel)]="form.parking" name="parking"><option *ngFor="let option of parkingOptions" [value]="option">{{ option }}</option></select></label>
           <label>Category<input class="form-control" [(ngModel)]="form.category" name="category" placeholder="General"></label>
         </div>
-        <fieldset class="tour-types"><legend>Tour Type</legend>
-          <p class="field-hint" *ngIf="allTourTypes.length === 0">No tour types are available yet.</p>
-          <label class="tour-type-option" *ngFor="let type of allTourTypes">
-            <input type="checkbox" [checked]="form.tourTypeIds?.includes(type.id)" (change)="selectTourType(type.id)">
-            <span>{{ type.name }}</span>
-          </label>
-          <button class="clear-type" type="button" *ngIf="form.tourTypeIds?.length" (click)="form.tourTypeIds = []">Clear types</button>
-        </fieldset>
-
         <h4 class="form-section-title">Media</h4>
         <div class="image-upload-area">
           <div class="image-preview" *ngIf="form.imageUrl"><img [src]="form.imageUrl" alt="Destination preview"><button type="button" class="remove-image" (click)="removeImage()">×</button></div>
@@ -172,6 +163,14 @@
         <input class="form-control" [(ngModel)]="tourTypeDraft" name="tourTypeDraft" placeholder="e.g. Heritage Walk" />
         <label style="display: block; font-weight: 600; margin: 12px 0 6px;">Description</label>
         <textarea class="form-control" rows="3" [(ngModel)]="tourTypeDescriptionDraft" name="tourTypeDescriptionDraft" placeholder="Describe this type of tour"></textarea>
+        <label style="display: block; font-weight: 600; margin: 12px 0 6px;">Included Destinations</label>
+        <div class="tour-type-destination-list" *ngIf="allDestinations.length > 0; else noTourTypeDestinations">
+          <label class="tour-type-destination-option" *ngFor="let destination of allDestinations">
+            <input type="checkbox" [checked]="isTourTypeDestinationSelected(destination.id)" (change)="toggleTourTypeDestination(destination.id)" />
+            <span>{{ destination.name }}</span>
+          </label>
+        </div>
+        <ng-template #noTourTypeDestinations><div class="empty-hint">No destinations available yet.</div></ng-template>
       </div>
       <div style="display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 16px;">
         <button class="btn-secondary" type="button" (click)="closeTourTypeModal()">Close</button>
@@ -185,6 +184,8 @@
           <div>
             <span style="font-weight: 600; color: #1f2937;">{{ type.name }}</span>
             <p *ngIf="type.description" style="margin: 4px 0 0; color: #64748b;">{{ type.description }}</p>
+            <p class="tour-type-places" *ngIf="type.destinations?.length; else noIncludedPlaces">Places: {{ getTourTypeNames(type.destinations).join(', ') }}</p>
+            <ng-template #noIncludedPlaces><p class="tour-type-places muted">No destinations assigned</p></ng-template>
           </div>
           <div style="display: flex; gap: 8px;">
             <button class="btn-secondary" type="button" (click)="editTourType(type)">Edit</button>

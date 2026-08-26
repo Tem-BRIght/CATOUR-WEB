@@ -78,6 +78,7 @@ interface GuideFeedback {
   guideName: string;
   destinationId: string;
   destinationName: string;
+  tourTypeName: string;
   touristId: string;
   touristName: string;
   rating: number;
@@ -172,6 +173,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
   // Destination name map (id → name) built once and reused by the listener
   private destNames: Record<string, string> = {};
   private destImages: Record<string, string> = {}; 
+  private sessionTourTypes: Record<string, string> = {};
   private db: Firestore = getFirestore(firebaseApp);
 
   // Real-time listener unsubscribe handles
@@ -188,6 +190,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
     this.setPermissions();
     this.isSuperAdmin = this.authService.isSuperAdmin();
     await this.buildDestNameMap();
+    await this.buildSessionTourTypeMap();
     this.subscribeDestinationUpdates();
     this.subscribeReviews();
     this.subscribeGuideFeedback();
@@ -218,6 +221,19 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
       });
     } catch (err) {
       console.error('[feedback-rating] Error fetching destinations:', err);
+    }
+  }
+
+  private async buildSessionTourTypeMap() {
+    try {
+      const sessionSnap = await getDocs(collection(this.db, 'sessions'));
+      this.sessionTourTypes = {};
+      sessionSnap.docs.forEach(session => {
+        const data = session.data();
+        this.sessionTourTypes[session.id] = data['tourTypeName'] || '';
+      });
+    } catch (err) {
+      console.error('[feedback-rating] Error fetching session tour types:', err);
     }
   }
 
@@ -411,6 +427,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
       guideName:       data['guideName']       || 'Unknown Guide',
       destinationId:   data['destinationId']   || '',
       destinationName: data['destinationName'] || '',
+      tourTypeName:    data['tourTypeName'] || data['tourtype'] || this.sessionTourTypes[data['sessionId'] || ''] || '—',
       touristId:       data['touristId']       || '',
       touristName:     data['touristName']     || 'Anonymous',
       rating,
@@ -771,9 +788,9 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
         ];
 
         const guideFeedbackRows = [
-          ['Tourist', 'Guide', 'Destination', 'Rating', 'Knowledge', 'Friendliness', 'Punctuality', 'Communication', 'Comment', 'Submitted'],
+          ['Tourist', 'Guide', 'Type Tour', 'Rating', 'Knowledge', 'Friendliness', 'Punctuality', 'Communication', 'Comment', 'Submitted'],
           ...this.filteredGuideFeedback.map(f => [
-            f.touristName, f.guideName, f.destinationName, f.rating,
+            f.touristName, f.guideName, f.tourTypeName, f.rating,
             f.categoryRatings?.knowledge ?? '', f.categoryRatings?.friendliness ?? '',
             f.categoryRatings?.punctuality ?? '', f.categoryRatings?.communication ?? '',
             f.comment || '', f.date,
@@ -845,7 +862,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
         this.filteredGuideFeedback.map(f => ({
           Tourist: f.touristName,
           Guide: f.guideName,
-          Destination: f.destinationName,
+          'Type Tour': f.tourTypeName,
           Rating: f.rating,
           Knowledge: f.categoryRatings?.knowledge ?? '',
           Friendliness: f.categoryRatings?.friendliness ?? '',

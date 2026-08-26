@@ -1,0 +1,29 @@
+<app-admin-layout title="Ticket Chat" [isSuperAdmin]="authService.isSuperAdmin()">
+  <div class="chat-container" *ngIf="ticket; else missing">
+    <header class="chat-header">
+      <a [routerLink]="['/support/tickets']">Back to tickets</a>
+      <div>
+        <h2>{{ ticket.userName || ticket.userEmail || 'User' }}</h2>
+        <p>{{ ticket.userEmail || '' }}</p>
+      </div>
+      <span class="status">{{ ticket.status || 'open' }}</span>
+    </header>
+
+    <div class="lock-notice" *ngIf="readOnly">
+      Naka-assign na ito kay {{ ticket.assignedAdminName || ticket.assignedAdminId }}.
+    </div>
+
+    <main class="messages" aria-live="polite">
+      <div *ngFor="let message of messages" class="message" [class.admin-message]="message.senderRole === 'admin'">
+        <p>{{ message.text }}</p>
+        <time>{{ messageDate(message.createdAt) | date:'short' }}</time>
+      </div>
+    </main>
+
+    <form class="composer" (ngSubmit)="send()">
+      <textarea name="draft" [(ngModel)]="draft" [disabled]="readOnly || isSending" maxlength="4000" placeholder="Write a reply..."></textarea>
+      <button type="submit" [disabled]="readOnly || isSending || !draft.trim()">Send</button>
+    </form>
+  </div>
+  <ng-template #missing><p class="missing">Ticket not found.</p></ng-template>
+</app-admin-layout>

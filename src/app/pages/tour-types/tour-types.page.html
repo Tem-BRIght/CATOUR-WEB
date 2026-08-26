@@ -41,10 +41,11 @@
               <td><strong>{{ type.name }}</strong></td>
               <td>{{ type.description || '—' }}</td>
               <td>
+                <div *ngIf="type.destinationNames.length > 0" class="destination-summary">
+                  <span class="destination-count">{{ type.destinationNames.length }} place{{ type.destinationNames.length === 1 ? '' : 's' }}</span>
+                  <span *ngFor="let destinationName of type.destinationNames" class="chip">{{ destinationName }}</span>
+                </div>
                 <span *ngIf="type.destinationNames.length === 0" class="muted">No destinations assigned</span>
-                <span *ngFor="let destinationName of type.destinationNames; let i = index" class="chip">
-                  {{ destinationName }}<span *ngIf="i < type.destinationNames.length - 1">, </span>
-                </span>
               </td>
               <td class="text-center actions-cell">
                 <button class="action-link" *ngIf="canUpdate" type="button" (click)="openEditModal(type)">Edit</button>

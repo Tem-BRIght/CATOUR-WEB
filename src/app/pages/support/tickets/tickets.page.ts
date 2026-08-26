@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminLayoutComponent } from '../../../shared/components/admin-layout/admin-layout.component';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../services/auth.service';
 import { SupportService } from '../../../services/support.service';
 
@@ -10,7 +11,7 @@ import { SupportService } from '../../../services/support.service';
   templateUrl: './tickets.page.html',
   styleUrls: ['./tickets.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, AdminLayoutComponent]
+  imports: [CommonModule, FormsModule, RouterLink, AdminLayoutComponent]
 })
 export class SupportTicketsPage implements OnInit, OnDestroy {
   isSuperAdmin = false;

@@ -94,6 +94,7 @@ export class DestinationsPage implements OnInit {
   showTourTypeModal = false;
   tourTypeDraft = '';
   tourTypeDescriptionDraft = '';
+  tourTypeDestinationIds: string[] = [];
   editingTourTypeId: string | null = null;
   qrCodeDataUrl = '';
   private map: any = null;
@@ -210,6 +211,7 @@ export class DestinationsPage implements OnInit {
     this.showTourTypeModal = true;
     this.tourTypeDraft = '';
     this.tourTypeDescriptionDraft = '';
+    this.tourTypeDestinationIds = [];
     this.editingTourTypeId = null;
   }
 
@@ -217,6 +219,7 @@ export class DestinationsPage implements OnInit {
     this.showTourTypeModal = false;
     this.tourTypeDraft = '';
     this.tourTypeDescriptionDraft = '';
+    this.tourTypeDestinationIds = [];
     this.editingTourTypeId = null;
   }
 
@@ -224,6 +227,17 @@ export class DestinationsPage implements OnInit {
     this.editingTourTypeId = type.id;
     this.tourTypeDraft = type.name;
     this.tourTypeDescriptionDraft = type.description || '';
+    this.tourTypeDestinationIds = [...(this.allTourTypes.find((item) => item.id === type.id)?.destinations || [])];
+  }
+
+  toggleTourTypeDestination(destinationId: string): void {
+    this.tourTypeDestinationIds = this.tourTypeDestinationIds.includes(destinationId)
+      ? this.tourTypeDestinationIds.filter((id) => id !== destinationId)
+      : [...this.tourTypeDestinationIds, destinationId];
+  }
+
+  isTourTypeDestinationSelected(destinationId: string): boolean {
+    return this.tourTypeDestinationIds.includes(destinationId);
   }
 
   async saveTourType(): Promise<void> {
@@ -232,21 +246,35 @@ export class DestinationsPage implements OnInit {
 
     this.isSaving = true;
     try {
+      let tourTypeId = this.editingTourTypeId || '';
+      const destinations = [...new Set(this.tourTypeDestinationIds)];
       if (this.editingTourTypeId) {
         await updateDoc(doc(this.db, 'tourTypes', this.editingTourTypeId), {
           name: trimmed,
           description: this.tourTypeDescriptionDraft.trim(),
+          destinations,
           updatedAt: new Date().toISOString(),
         });
       } else {
-        await addDoc(collection(this.db, 'tourTypes'), {
+        const created = await addDoc(collection(this.db, 'tourTypes'), {
           name: trimmed,
           description: this.tourTypeDescriptionDraft.trim(),
-          destinations: [],
+          destinations,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
+        tourTypeId = created.id;
       }
+
+      await Promise.all(this.allDestinations.map((destination) => {
+        const tourTypeIds = new Set(destination.tourTypeIds || []);
+        if (destinations.includes(destination.id)) tourTypeIds.add(tourTypeId);
+        else tourTypeIds.delete(tourTypeId);
+        return updateDoc(doc(this.db, 'destinations', destination.id), {
+          tourTypeIds: Array.from(tourTypeIds),
+          updatedAt: new Date().toISOString(),
+        });
+      }));
 
       await this.loadTourTypes();
       this.closeTourTypeModal();
@@ -439,14 +467,38 @@ export class DestinationsPage implements OnInit {
     const now = new Date().toISOString();
     const payload = { ...this.emptyForm(), ...this.form, name: this.form.name.trim(), tourTypeIds: this.form.tourTypeIds || [], updatedAt: now };
     try {
+      let destinationId = this.selectedDestination?.id || '';
       if (this.isEditing && this.selectedDestination) {
-        await updateDoc(doc(this.db, 'destinations', this.selectedDestination.id), payload as Record<string, unknown>);
+        destinationId = this.selectedDestination.id;
+        await updateDoc(doc(this.db, 'destinations', destinationId), payload as Record<string, unknown>);
         const index = this.allDestinations.findIndex((item) => item.id === this.selectedDestination?.id);
         if (index >= 0) this.allDestinations[index] = { ...this.allDestinations[index], ...payload } as DestinationItem;
       } else {
         const created = await addDoc(collection(this.db, 'destinations'), { ...payload, createdAt: now });
+        destinationId = created.id;
         this.allDestinations.unshift({ ...payload, id: created.id, createdAt: now } as DestinationItem);
       }
+
+      const selectedTourTypeIds = new Set(payload.tourTypeIds);
+      await Promise.all(this.allTourTypes.map(async (type) => {
+        const destinations = new Set(type.destinations || []);
+        if (selectedTourTypeIds.has(type.id)) destinations.add(destinationId);
+        else destinations.delete(destinationId);
+
+        const nextDestinations = Array.from(destinations);
+        const currentDestinations = type.destinations || [];
+        if (nextDestinations.length === currentDestinations.length &&
+            nextDestinations.every((id) => currentDestinations.includes(id))) {
+          return;
+        }
+
+        await updateDoc(doc(this.db, 'tourTypes', type.id), {
+          destinations: nextDestinations,
+          updatedAt: now,
+        });
+      }));
+
+      await this.loadTourTypes();
       this.applyFilters();
       this.closeModal();
     } catch (error) {

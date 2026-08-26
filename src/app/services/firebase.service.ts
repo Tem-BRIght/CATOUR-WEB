@@ -18,6 +18,9 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  writeBatch,
   Firestore,
   DocumentData,
   DocumentReference,
@@ -166,6 +169,65 @@ export class FirebaseService {
       callback(data);
     });
     return unsubscribe;
+  }
+
+  listenTicketMessages(ticketId: string, callback: (messages: any[]) => void): () => void {
+    const messagesRef = collection(this.firestore, 'supportTickets', ticketId, 'messages');
+    return onSnapshot(messagesRef, snapshot => {
+      callback(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+        .sort((a: any, b: any) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0)));
+    });
+  }
+
+  async claimSupportTicket(ticketId: string, adminId: string, adminName: string): Promise<any> {
+    const ticketRef = doc(this.firestore, 'supportTickets', ticketId);
+    return runTransaction(this.firestore, async transaction => {
+      const snapshot = await transaction.get(ticketRef);
+      if (!snapshot.exists()) throw new Error('Ticket not found.');
+      const ticket = snapshot.data() as any;
+      if (ticket.assignedAdminId && ticket.assignedAdminId !== adminId) return ticket;
+      if (!ticket.assignedAdminId) {
+        transaction.update(ticketRef, { assignedAdminId: adminId, assignedAdminName: adminName, status: 'assigned' });
+        return { ...ticket, assignedAdminId: adminId, assignedAdminName: adminName, status: 'assigned' };
+      }
+      return ticket;
+    });
+  }
+
+  async sendSupportMessage(ticketId: string, adminId: string, text: string): Promise<void> {
+    const ticketRef = doc(this.firestore, 'supportTickets', ticketId);
+    const messageRef = doc(collection(this.firestore, 'supportTickets', ticketId, 'messages'));
+    await runTransaction(this.firestore, async transaction => {
+      const snapshot = await transaction.get(ticketRef);
+      if (!snapshot.exists()) throw new Error('Ticket not found.');
+      const ticket = snapshot.data() as any;
+      if (ticket.assignedAdminId !== adminId) throw new Error('This ticket is assigned to another admin.');
+      transaction.set(messageRef, {
+        senderId: adminId,
+        senderRole: 'admin',
+        text: text.trim(),
+        createdAt: serverTimestamp(),
+        readAt: null,
+      });
+      transaction.update(ticketRef, {
+        lastMessage: text.trim(),
+        lastMessageAt: serverTimestamp(),
+        unreadByAdmin: false,
+        unreadByUser: true,
+      });
+    });
+  }
+
+  async markSupportTicketRead(ticketId: string): Promise<void> {
+    const ticketRef = doc(this.firestore, 'supportTickets', ticketId);
+    await updateDoc(ticketRef, { unreadByAdmin: false });
+    const snapshot = await getDocs(collection(this.firestore, 'supportTickets', ticketId, 'messages'));
+    const unreadMessages = snapshot.docs.filter(item => !item.data()['readAt']);
+    const batch = writeBatch(this.firestore);
+    unreadMessages.forEach(item => {
+      batch.update(item.ref, { readAt: serverTimestamp() });
+    });
+    if (unreadMessages.length) await batch.commit();
   }
 
   /** Listen to real-time data changes at a path and return an Observable. */
