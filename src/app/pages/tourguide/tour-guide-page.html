@@ -12,8 +12,7 @@
 
       <!-- STATS CARDS -->
       <app-stats-grid [stats]="tourGuideStats" *ngIf="!isLoading"></app-stats-grid>
-
-      <!-- FILTERS -->
+        <!-- FILTERS -->
       <app-filter-bar
         *ngIf="!isLoading"
         [searchLabel]="'Tour Guide Name'"
@@ -113,7 +112,7 @@
                 <th>Time</th>
                 <th class="text-center">Spots Left</th>
                 <th class="text-center">Joined</th>
-                
+                <th class="text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -124,6 +123,23 @@
                 <td>{{ slot.startTime }} – {{ slot.endTime }}</td>
                 <td class="text-center">{{ slot.availableSpots }}</td>
                 <td class="text-center">{{ slot.joinedTourists }}</td>
+                <td class="text-center actions-cell">
+                  <button
+                    class="action-link view"
+                    type="button"
+                    (click)="viewSlotSession(slot)"
+                    [disabled]="!slot.sessionId">
+                    View
+                  </button>
+                  <span class="action-separator">|</span>
+                  <button
+                    class="action-link cancel"
+                    type="button"
+                    (click)="cancelSlotSession(slot)"
+                    [disabled]="!slot.sessionId || !canUpdateSession">
+                    Cancel
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -139,6 +155,12 @@
           </div>
           <div class="modal-body" *ngIf="selectedTourist">
             <div class="session-summary">
+              <div class="summary-item">
+                <span class="summary-label">Session Status</span>
+                <span class="summary-value status-badge" [class.ongoing]="selectedTourist.rawSessionStatus === 'active'" [class.completed]="selectedTourist.rawSessionStatus === 'ended'" [class.cancelled]="selectedTourist.rawSessionStatus === 'Cancelled'">
+                  {{ selectedTourist.sessionStatus }}
+                </span>
+              </div>
               <div class="summary-item">
                 <span class="summary-label">Tour Type</span>
                 <span class="summary-value">{{ selectedTourist.tourTypeName }}</span>
@@ -175,7 +197,7 @@
                       <th>Address</th>
                       <th>Nationality</th>
                       <th>Religion</th>
-                      <th>Status</th>
+                      <th>Session Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -190,8 +212,8 @@
                       <td>{{ tourist.nationality || '—' }}</td>
                       <td>{{ tourist.religion || '—' }}</td>
                       <td>
-                        <span [class.reviewed-status]="tourist.status === 'Reviewed'" [class.pending-status]="tourist.status === 'Pending'">
-                          {{ tourist.status || 'Pending' }}
+                        <span class="session-status" [class.checked-in]="selectedTourist.checkedInUids.includes(tourist.uid || '')">
+                          {{ selectedTourist.checkedInUids.includes(tourist.uid || '') ? 'Checked In' : 'Joined' }}
                         </span>
                       </td>
                     </tr>
@@ -199,6 +221,36 @@
                 </table>
               </div>
             </div>
+            <div class="modal-actions" *ngIf="selectedTourist.rawSessionStatus === 'pending'">
+              <button class="action-link cancel" type="button" (click)="cancelSelectedSession()" [disabled]="!canUpdateSession">
+                Cancel Session
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay cancel-overlay" *ngIf="showCancelModal" (click)="closeCancelModal()">
+        <div class="modal-container cancel-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Cancel Tour Session</h3>
+            <button class="modal-close" aria-label="Close" (click)="closeCancelModal()"></button>
+          </div>
+          <div class="modal-body cancel-modal-body">
+            <p class="cancel-warning">This will notify the joined tourists that the session was cancelled.</p>
+            <label for="cancel-reason">Cancellation reason</label>
+            <textarea
+              id="cancel-reason"
+              class="cancel-reason-input"
+              rows="4"
+              [(ngModel)]="cancelReason"
+              placeholder="Enter a reason for cancelling this session"></textarea>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" type="button" (click)="closeCancelModal()">Keep Session</button>
+            <button class="btn-danger" type="button" (click)="confirmCancelSession()" [disabled]="!cancelReason.trim() || isLoading">
+              {{ isLoading ? 'Cancelling…' : 'Cancel Session' }}
+            </button>
           </div>
         </div>
       </div>

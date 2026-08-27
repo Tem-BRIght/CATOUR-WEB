@@ -9,6 +9,7 @@ import { FilterBarComponent } from '../../shared/components/filter-bar/filter-ba
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { PageAccessibilityDirective } from '../../shared/directives/page-accessibility.directive';
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { normalizeTourTypeIds } from '../../utils/tour-type-utils';
 
@@ -31,7 +32,9 @@ interface Tourist {
   age?: number | string;
   birthMonth?: string;
   address?: string;
-  status?: 'Reviewed' | 'Pending';
+  status?: 'Joined' | 'Checked-In' | 'Reviewed' | 'Pending' | 'Cancelled';
+  cancelReason?: string;
+  cancelledAt?: string;
 }
 
 interface Session {
@@ -56,6 +59,11 @@ interface Session {
 }
 
 interface TouristInfo {
+  sessionId: string;
+  sessionStatus: Session['status'];
+  rawSessionStatus?: Session['rawStatus'];
+  cancelReason?: string;
+  checkedInUids: string[];
   name: string;
   email: string;
   tourTypeName: string;
@@ -84,6 +92,12 @@ interface AvailableSlot {
   joinedTourists: number;
 }
 
+interface TourTypeOption {
+  id: string;
+  name: string;
+  destinationIds: string[];
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 @Component({
@@ -104,6 +118,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
   isLoading        = true;
   showTouristModal = false;
   selectedTourist: TouristInfo | null = null;
+  showCancelModal = false;
+  cancelSessionId: string | null = null;
+  cancelReason = '';
 
   // Filters
   filterName   = '';
@@ -121,7 +138,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   // ─── NEW: Available slots ──────────────────────────────────────────────────
   availableSlots: AvailableSlot[] = [];
-  allTourTypes: { id: string; name: string }[] = [];
+  allTourTypes: TourTypeOption[] = [];
   showSlotSessionModal = false;
   selectedSlot: AvailableSlot | null = null;
   slotSessionForm = {
@@ -138,7 +155,8 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   constructor(
     private authService:     AuthService,
-    private firebaseService: FirebaseService
+    private firebaseService: FirebaseService,
+    private overlay:         OverlayService
   ) {
     // Initialise Firestore
     const app = getApps().find(a => a.name === '[DEFAULT]')
@@ -146,11 +164,18 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.db = getFirestore(app);
   }
 
+  // ─── Permissions ─────────────────────────────────────────────────────────
+
+  setPermissions() {
+    this.isSuperAdmin = this.authService.isSuperAdmin();
+    this.canUpdateSession = this.authService.hasAccess({ table: 'session', action: 'update' });
+    this.canDeleteSession = this.authService.hasAccess({ table: 'session', action: 'delete' });
+  }
+
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
   ngOnInit() {
     this.setPermissions();
-    this.isSuperAdmin = this.authService.isSuperAdmin();
     this.resetFilters();
     this.loadSession();
     this.loadAvailableSlots(); // NEW
@@ -215,8 +240,10 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   /** Map raw Firestore data to the Session interface. */
   private mapSession(raw: any, reviewedKeys = new Set<string>()): Session {
-    const touristEntries: Tourist[] = Array.isArray(raw.tourists)
-      ? raw.tourists.map((t: any) => ({
+    const rawTourists = Array.isArray(raw.tourists)
+      ? raw.tourists
+      : Array.isArray(raw.touristList) ? raw.touristList : [];
+    const touristEntries: Tourist[] = rawTourists.map((t: any) => ({
           uid: t.uid ?? '',
           name: t.name ?? '',
           email: t.email ?? '',
@@ -227,9 +254,12 @@ export class TourGuidePage implements OnInit, OnDestroy {
           age: t.age ?? '',
           birthMonth: t.birthMonth ?? '',
           address: t.address ?? '',
-          status: reviewedKeys.has(`${raw.id}_${t.uid}`) ? 'Reviewed' : 'Pending',
-        }))
-      : (Array.isArray(raw.touristList) ? raw.touristList : []);
+          status: t.status === 'Joined' || t.status === 'Checked-In' || t.status === 'Cancelled'
+            ? t.status
+            : reviewedKeys.has(`${raw.id}_${t.uid}`) ? 'Reviewed' : 'Pending',
+          cancelReason: t.cancelReason ?? '',
+          cancelledAt: t.cancelledAt ?? '',
+        }));
 
     // Real session docs also have no `tourDate` field — only `startTime`
     // (an ISO string). Without this fallback the Tour Date column is blank
@@ -326,10 +356,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
         return;
       }
       const sessionSnapshot = await getDocs(collection(this.db, this.COLLECTION));
-      const assignedSessions = sessionSnapshot.docs.map((sessionDoc) => ({
-        id: sessionDoc.id,
-        ...sessionDoc.data(),
-      })) as Session[];
+      const assignedSessions = sessionSnapshot.docs.map((sessionDoc) =>
+        this.mapSession({ id: sessionDoc.id, ...sessionDoc.data() })
+      );
       const today = new Date().toISOString().slice(0, 10);
       const slots: AvailableSlot[] = [];
 
@@ -341,19 +370,22 @@ export class TourGuidePage implements OnInit, OnDestroy {
           if (slot.date >= today) {
             const session = slot.sessionCount || 0;
             const max = slot.maxSpots || 10;
-            if (session < max) {
+            const slotStart = new Date(`${slot.date}T${slot.startTime}:00`).getTime();
+            const slotSession = assignedSessions.find((item) =>
+              item.guideId === guideId &&
+              item.rawStatus !== 'Cancelled' &&
+              new Date(item.startTime).getTime() === slotStart
+            );
+            if (session < max || slotSession) {
               // Get tour type names from IDs
-              const tourTypeIds = normalizeTourTypeIds(guide.tourTypeIds);
+              const tourTypeIds = this.resolveGuideTourTypeIds(guide);
               const tourTypeNames = tourTypeIds
                 .map((id: string) => this.allTourTypes.find(t => t.id === id)?.name || id)
-                .join(', ') || 'Unknown';
-              const slotStart = new Date(`${slot.date}T${slot.startTime}:00`).getTime();
-              const slotSession = assignedSessions.find((item) =>
-                item.guideId === guideId &&
-                new Date(item.startTime).getTime() === slotStart
-              );
-
-              if (slotSession) return;
+                .join(', ') || String(
+                  guide.tourTypeName || guide.tourTypeNames || guide.tourType || 'Unknown'
+                );
+              const joinedTourists = slotSession?.touristList?.length
+                || Number(slot.sessionCount || slot.joinedUserIds?.length || 0);
 
               slots.push({
                 guideId,
@@ -365,9 +397,10 @@ export class TourGuidePage implements OnInit, OnDestroy {
                                 duration: this.formatDuration(`${slot.date}T${slot.startTime}:00`, `${slot.date}T${slot.endTime}:00`),
                 maxSpots: max,
                 sessionCount: session,
-                availableSpots: max - session,
+                availableSpots: Math.max(0, max - joinedTourists),
                 slotIndex: index,
-                joinedTourists: 0,
+                sessionId: slotSession?.id,
+                joinedTourists,
               });
             }
           }
@@ -410,11 +443,27 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   private async loadTourTypes() {
     try {
-      const { getDocs, collection } = await import('firebase/firestore');
-      const snapshot = await getDocs(collection(this.db, 'tourTypes'));
-      this.allTourTypes = snapshot.docs.map(doc => ({
+      const [tourTypeSnapshot, destinationSnapshot] = await Promise.all([
+        getDocs(collection(this.db, 'tourTypes')),
+        getDocs(collection(this.db, 'destinations')),
+      ]);
+      const destinationTypeIds = new Map<string, string[]>();
+      destinationSnapshot.docs.forEach(doc => {
+        const ids = normalizeTourTypeIds(doc.data()['tourTypeIds']);
+        ids.forEach(typeId => {
+          const destinations = destinationTypeIds.get(typeId) || [];
+          destinations.push(doc.id);
+          destinationTypeIds.set(typeId, destinations);
+        });
+      });
+
+      this.allTourTypes = tourTypeSnapshot.docs.map(doc => ({
         id: doc.id,
-        name: doc.data()['name'] || 'Unknown'
+        name: doc.data()['name'] || 'Unknown',
+        destinationIds: Array.from(new Set([
+          ...(Array.isArray(doc.data()['destinations']) ? doc.data()['destinations'] : []),
+          ...(destinationTypeIds.get(doc.id) || []),
+        ])),
       }));
     } catch (err) {
       console.error('Failed to load tour types:', err);
@@ -422,11 +471,18 @@ export class TourGuidePage implements OnInit, OnDestroy {
     }
   }
 
-  // ─── Permission ────────────────────────────────────────────────────────────
+  private resolveGuideTourTypeIds(guide: any): string[] {
+    const explicitIds = normalizeTourTypeIds(guide?.tourTypeIds);
+    if (explicitIds.length > 0) return explicitIds;
 
-  setPermissions() {
-    this.canUpdateSession = this.authService.hasAccess({ table: 'session', action: 'update' });
-    this.canDeleteSession = this.authService.hasAccess({ table: 'session', action: 'delete' });
+    const assignedDestinationIds = Array.isArray(guide?.assignedDestinationIds)
+      ? guide.assignedDestinationIds.map((id: unknown) => String(id))
+      : [];
+    if (guide?.assignedDestId) assignedDestinationIds.push(String(guide.assignedDestId));
+
+    return this.allTourTypes
+      .filter(type => type.destinationIds.some(id => assignedDestinationIds.includes(String(id))))
+      .map(type => type.id);
   }
 
   // ─── Filters ───────────────────────────────────────────────────────────────
@@ -503,6 +559,11 @@ export class TourGuidePage implements OnInit, OnDestroy {
       .filter((name): name is string => !!name && name.trim().length > 0);
 
     this.selectedTourist = {
+      sessionId: session.id,
+      sessionStatus: session.status,
+      rawSessionStatus: session.rawStatus,
+      cancelReason: session.cancelReason,
+      checkedInUids: (full as Session & { checkedInUids?: string[] })?.checkedInUids || [],
       name: visibleNames[0] || session.touristName || 'Tourist',
       email: session.email,
       tourTypeName: session.tourTypeName || '—',
@@ -540,34 +601,114 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.selectedTourist  = null;
   }
 
+  async cancelSelectedSession() {
+    if (!this.selectedTourist) return;
+    this.cancelSession(this.selectedTourist.sessionId);
+  }
+
+  async viewSlotSession(slot: AvailableSlot) {
+    if (!slot.sessionId) {
+      this.overlay.show('No tourists have joined this slot yet.');
+      return;
+    }
+
+    const session = this.allSession.find((item) => item.id === slot.sessionId);
+    if (session) {
+      await this.viewTouristInfo(session);
+      return;
+    }
+
+    this.overlay.show('The session details are still loading. Please refresh and try again.');
+  }
+
+  async cancelSlotSession(slot: AvailableSlot) {
+    if (!slot.sessionId) return;
+    this.cancelSession(slot.sessionId);
+  }
+
   // ─── Cancel session (unchanged) ───────────────────────────────────────────
 
   async cancelSession(sessionId: string) {
     if (!this.canUpdateSession) return;
+    this.cancelSessionId = sessionId;
+    this.cancelReason = '';
+    this.showCancelModal = true;
+  }
 
-    const reason = window.prompt('Enter a valid reason for cancelling this session. This will be shown to the tourist.', '');
-    if (reason === null) return;
+  closeCancelModal() {
+    this.showCancelModal = false;
+    this.cancelSessionId = null;
+    this.cancelReason = '';
+  }
 
-    const trimmedReason = reason.trim();
+  async confirmCancelSession() {
+    if (!this.cancelSessionId || !this.canUpdateSession) return;
+    const trimmedReason = this.cancelReason.trim();
     if (!trimmedReason) {
-      alert('Please provide a valid cancellation reason before continuing.');
+      this.overlay.show('Please provide a valid cancellation reason before continuing.');
       return;
     }
 
     this.isLoading = true;
     try {
-      await this.firebaseService.updateData(
-        `${this.COLLECTION}/${sessionId}`,
-        {
+      const sessionRef = doc(this.db, this.COLLECTION, this.cancelSessionId);
+      const cancelledAt = new Date().toISOString();
+      await runTransaction(this.db, async (transaction) => {
+        const sessionSnap = await transaction.get(sessionRef);
+        if (!sessionSnap.exists()) throw new Error('Session not found');
+
+        const sessionData = sessionSnap.data() as any;
+        const tourists = Array.isArray(sessionData.tourists) ? sessionData.tourists : [];
+        const touristUids = tourists.map((tourist: any) => tourist.uid).filter(Boolean);
+        const cancelledUids = Array.from(new Set([
+          ...(Array.isArray(sessionData.cancelledUids) ? sessionData.cancelledUids : []),
+          ...touristUids,
+        ]));
+
+        transaction.update(sessionRef, {
           status: 'Cancelled',
           cancelReason: trimmedReason,
-          cancelledAt: new Date().toISOString(),
-        }
-      );
+          cancelledAt,
+          cancelledUids,
+          checkedInUids: [],
+          tourists: tourists.map((tourist: any) => ({
+            ...tourist,
+            status: 'Cancelled',
+            cancelReason: trimmedReason,
+            cancelledAt,
+          })),
+        });
+
+        if (!sessionData.guideId) return;
+        const guideRef = doc(this.db, 'tourGuides', sessionData.guideId);
+        const guideSnap = await transaction.get(guideRef);
+        if (!guideSnap.exists()) return;
+
+        const slots = Array.isArray(guideSnap.data()['availabilitySlots'])
+          ? [...guideSnap.data()['availabilitySlots']]
+          : [];
+        const sessionStart = new Date(sessionData.startTime).getTime();
+        const slotIndex = slots.findIndex((slot: any) =>
+          new Date(`${slot.date}T${slot.startTime}:00`).getTime() === sessionStart
+        );
+        if (slotIndex < 0) return;
+
+        const slot = { ...slots[slotIndex] };
+        const joinedUserIds = Array.isArray(slot.joinedUserIds) ? slot.joinedUserIds : [];
+        const releasedCount = joinedUserIds.filter((uid: string) => touristUids.includes(uid)).length;
+        slot.joinedUserIds = joinedUserIds.filter((uid: string) => !touristUids.includes(uid));
+        slot.sessionCount = Math.max(0, Number(slot.sessionCount || 0) - releasedCount);
+        slot.bookedCount = Math.max(0, Number(slot.bookedCount ?? slot.sessionCount) - releasedCount);
+        slots[slotIndex] = slot;
+        transaction.update(guideRef, { availabilitySlots: slots });
+      });
       // The real-time listener will automatically refresh allSession & filteredSession
+      this.closeCancelModal();
+      this.closeModal();
+      await this.loadAvailableSlots();
     } catch (err) {
       console.error('Failed to cancel session:', err);
-      alert('Could not cancel the session. Please try again.');
+      this.overlay.show('Could not cancel the session. Please try again.', 'Error');
     } finally {
       this.isLoading = false;
     }
@@ -593,7 +734,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
   async sessionSlot() {
     if (!this.selectedSlot) return;
     if (!this.slotSessionForm.touristName.trim()) {
-      alert('Please enter tourist name.');
+      this.overlay.show('Please enter tourist name.');
       return;
     }
 
@@ -607,7 +748,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
         const currentUser = auth.currentUser;
         if (!currentUser) {
           this.isLoading = false;
-          alert('You are not signed in. Please log in to create a session.');
+          this.overlay.show('You are not signed in. Please log in to create a session.', 'Error');
           return;
         }
 
@@ -618,7 +759,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
           const isAdmin = role === 'admin' || role === 'super-admin';
           if (!isAdmin) {
             this.isLoading = false;
-            alert('You do not have permission to create sessions for slots. Contact a super-admin.');
+            this.overlay.show('You do not have permission to create sessions for slots. Contact a super-admin.', 'Error');
             return;
           }
         } catch (e) {
@@ -672,7 +813,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
         });
       });
 
-      alert('Session created successfully!');
+      this.overlay.show('Session created successfully!');
       this.closeSlotSessionModal();
 
       // Refresh both session and available slots
@@ -681,7 +822,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
     } catch (err: any) {
       console.error('Error session slot:', err);
-      alert(err.message || 'Failed to session slot. Please try again.');
+      this.overlay.show(err.message || 'Failed to session slot. Please try again.', 'Error');
     } finally {
       this.isLoading = false;
     }

@@ -1,20 +1,126 @@
 // ── Page shell ────────────────────────────────────────────────────────────
 .support-container {
   padding: 24px;
-  overflow-x: auto; // scroll instead of wrapping the actions row on narrow screens
+  overflow-x: auto;
+}
+
+.support-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .support-container h2 {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 600;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
   color: #111827;
+}
+
+.support-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.support-stats {
+  display: flex;
+  gap: 8px;
+}
+
+.stat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #e5e7eb;
+
+  &.total {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
+  }
+}
+
+// ── Filter & Search Bar ───────────────────────────────────────────────────
+.support-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.filter-tabs {
+  display: flex;
+  background: #f3f4f6;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+}
+
+.tab-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &.active {
+    background: #ffffff;
+    color: #111827;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.filter-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.category-select {
+  padding: 7px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+  color: #374151;
+  outline: none;
+  cursor: pointer;
+}
+
+.search-input {
+  padding: 7px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+  width: 240px;
+  outline: none;
+  transition: border-color 0.15s;
+
+  &:focus {
+    border-color: #2563eb;
+  }
 }
 
 // ── Table card ────────────────────────────────────────────────────────────
 .tickets-table {
   width: 100%;
-  min-width: 720px;
+  min-width: 820px;
   border-collapse: collapse;
   background: #fff;
   border: 1px solid #e5e7eb;
@@ -28,7 +134,7 @@
 }
 
 .tickets-table th {
-  padding: 12px 16px;
+  padding: 12px 14px;
   text-align: left;
   font-size: 11px;
   font-weight: 600;
@@ -40,9 +146,9 @@
 }
 
 .tickets-table td {
-  padding: 14px 16px;
+  padding: 12px 14px;
   border-bottom: 1px solid #f0f1f3;
-  font-size: 14px;
+  font-size: 13.5px;
   color: #1f2937;
   vertical-align: middle;
 }
@@ -59,13 +165,78 @@
   background: #f9fafb;
 }
 
+.user-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  strong {
+    color: #111827;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  small {
+    color: #6b7280;
+    font-size: 11.5px;
+  }
+}
+
 .tickets-table .message {
-  max-width: 380px;
+  max-width: 260px;
+  color: #4b5563;
+}
+
+.message-text {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #4b5563;
 }
+
+.empty-cell {
+  text-align: center;
+  padding: 36px !important;
+  color: #6b7280;
+  font-style: italic;
+}
+
+// ── Category Pills ────────────────────────────────────────────────────────
+.category-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #e5e7eb;
+}
+
+.category-pill--booking  { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+.category-pill--payment  { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.category-pill--tech     { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+.category-pill--safety   { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.category-pill--feedback { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.category-pill--general  { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+// ── Priority Pills ────────────────────────────────────────────────────────
+.priority-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.priority-pill--urgent { background: #ef4444; color: #ffffff; }
+.priority-pill--high   { background: #f97316; color: #ffffff; }
+.priority-pill--medium { background: #3b82f6; color: #ffffff; }
+.priority-pill--low    { background: #64748b; color: #ffffff; }
 
 // ── Status column ─────────────────────────────────────────────────────────
 // Color-coded per the *viewing* admin's relationship to the ticket

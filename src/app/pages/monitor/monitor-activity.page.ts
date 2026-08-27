@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
 
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 import { FirebaseService } from '../../services/firebase.service';
 import * as XLSX from 'xlsx';
 
@@ -38,6 +39,8 @@ interface SessionDoc {
     name: string;
     email: string;
     joinedAt: string;
+    status?: 'Joined' | 'Checked-In' | 'Cancelled';
+    dateOfBirth?: string;
     gender?: string;
     nationality?: string;
     religion?: string;
@@ -45,7 +48,7 @@ interface SessionDoc {
     birthMonth?: string;
     address?: string;
   }[];
-  status: 'pending' | 'active' | 'ended';
+  status: 'pending' | 'active' | 'ended' | 'Cancelled';
   createdAt: string;
 }
 
@@ -53,7 +56,7 @@ interface TourActivity {
   id: string;
   destination: string;
   guide: string;
-  status: 'Active' | 'Completed';
+  status: 'Active' | 'Completed' | 'Cancelled';
   tourists: TouristInfo[];
 }
 
@@ -144,7 +147,8 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
 
   constructor(
     private authService:     AuthService,
-    private firebaseService: FirebaseService
+    private firebaseService: FirebaseService,
+    private overlay:         OverlayService
   ) {}
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
@@ -188,7 +192,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
 
     this.sessionsSub$ = this.firebaseService
       .listenToCollectionQuery(COL_SESSIONS, {
-        whereIn: { field: 'status', values: ['active', 'ended'] },
+        whereIn: { field: 'status', values: ['active', 'ended', 'Cancelled'] },
         maxItems: 100,
       })
       .subscribe({
@@ -201,7 +205,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
           // started or ended — 'pending' sessions (QR generated, nobody
           // has joined/started yet) aren't "activity" yet.
           this.currentTours = sessions
-            .filter(s => s.status === 'active' || s.status === 'ended')
+            .filter(s => s.status === 'active' || s.status === 'ended' || s.status === 'Cancelled')
             .map(s => this.mapTour(s));
 
           this.recalcStats(sessions);
@@ -264,16 +268,18 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
       id:          s.id,
       destination: s.destinationName,
       guide:       s.guideName,
-      status:      s.status === 'ended' ? 'Completed' : 'Active',
+      status:      s.status === 'ended' ? 'Completed' : s.status === 'Cancelled' ? 'Cancelled' : 'Active',
       tourists:    s.tourists.map(t => ({
         uid: t.uid,
         name: t.name,
         email: t.email,
         joinedAt: t.joinedAt,
+        status: t.status || (s.status === 'Cancelled' ? 'Cancelled' : 'Joined'),
         joinMethod: 'QR scan',
         gender: t.gender || '',
         nationality: t.nationality || '',
         religion: t.religion || '',
+        dateOfBirth: t.dateOfBirth || '',
         age: t.age || '',
         birthMonth: t.birthMonth || '',
         address: t.address || '',
@@ -471,7 +477,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         XLSX.writeFile(wb, `activity_report_${new Date().toISOString().split('T')[0]}.xlsx`);
       } catch (err) {
         console.error('Failed to generate Excel report:', err);
-        alert('Failed to generate report. Please try again.');
+        this.overlay.show('Failed to generate report. Please try again.', 'Error');
       } finally {
         this.isGeneratingReport = false;
       }
@@ -552,7 +558,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
       XLSX.writeFile(wb, `activity_data_${new Date().toISOString().split('T')[0]}.xlsx`);
     } catch (err) {
       console.error('Failed to export data:', err);
-      alert('Failed to export data. Please try again.');
+      this.overlay.show('Failed to export data. Please try again.', 'Error');
     }
   }
 

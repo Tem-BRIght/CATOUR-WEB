@@ -507,6 +507,12 @@ tr:hover {
   text-decoration: underline;
 }
 
+.action-link:disabled {
+  color: #aeb8c2;
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
 .action-separator {
   color: #e0e0e0;
   margin: 0 4px;
@@ -1013,3 +1019,113 @@ tr:hover {
     width: 100%;
   }
 }
+
+.session-status {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: #e8f1fb;
+  color: #2474b8;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.session-status.checked-in {
+  background: #e1f5e9;
+  color: #20824a;
+}
+
+.cancelled-status {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.joined-status,
+.checked-in-status {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.joined-status {
+  background: #e8f1fb;
+  color: #2474b8;
+}
+
+.checked-in-status {
+  background: #e1f5e9;
+  color: #20824a;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+  border-top: 1px solid #e9ecef;
+}
+
+.cancel-overlay {
+  z-index: 1100;
+}
+
+.cancel-modal {
+  max-width: 480px;
+}
+
+.cancel-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cancel-warning {
+  margin: 0 0 8px;
+  color: #5f6b76;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cancel-modal-body label {
+  color: #2c3e50;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cancel-reason-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid #d9e2eb;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #2c3e50;
+  font: inherit;
+}
+
+.cancel-reason-input:focus {
+  outline: none;
+  border-color: #e74c3c;
+  box-shadow: 0 0 0 3px rgba(231, 76, 60, 0.12);
+}
+
+.btn-danger {
+  background: #e74c3c;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger:hover:not(:disabled) { background: #c0392b; }
+.btn-danger:disabled { opacity: 0.55; cursor: not-allowed; }

@@ -5,6 +5,7 @@ import { AdminLayoutComponent } from '../../../shared/components/admin-layout/ad
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../services/auth.service';
 import { SupportService } from '../../../services/support.service';
+import { OverlayService } from '../../../services/overlay.service';
 
 
 
@@ -19,6 +20,10 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
   isSuperAdmin = false;
   tickets: any[] = [];
   isLoading = false;
+  selectedFilter: 'all' | 'open' | 'assigned' | 'resolved' = 'all';
+  selectedCategory = 'all';
+  searchQuery = '';
+
   /** Ticket id whose "…" actions menu is currently open (null = none open). */
   openMenuId: string | null = null;
   menuCoords = { top: 0, left: 0 };
@@ -27,6 +32,7 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
   constructor(
     private support: SupportService,
     private authService: AuthService,
+    private overlay: OverlayService,
   ) {}
 
   ngOnInit() {
@@ -43,6 +49,30 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
 
   get adminId(): string { return this.authService.getUserId(); }
 
+  get filteredTickets(): any[] {
+    return this.tickets.filter(t => {
+      // Filter by status tab
+      if (this.selectedFilter === 'open' && (t.status === 'resolved' || !!t.assignedAdminId)) return false;
+      if (this.selectedFilter === 'assigned' && (!t.assignedAdminId || t.status === 'resolved')) return false;
+      if (this.selectedFilter === 'resolved' && t.status !== 'resolved') return false;
+
+      // Filter by category
+      if (this.selectedCategory !== 'all' && (t.category || 'General Inquiry') !== this.selectedCategory) return false;
+
+      // Filter by search query
+      if (this.searchQuery.trim()) {
+        const q = this.searchQuery.toLowerCase();
+        const name = (t.userName || '').toLowerCase();
+        const email = (t.userEmail || t.email || '').toLowerCase();
+        const msg = (t.message || t.details || t.subject || '').toLowerCase();
+        const cat = (t.category || '').toLowerCase();
+        return name.includes(q) || email.includes(q) || msg.includes(q) || cat.includes(q);
+      }
+
+      return true;
+    });
+  }
+
   createdAtDate(createdAt: any): Date | null {
     if (createdAt?.toDate) return createdAt.toDate();
     if (createdAt?.seconds != null) return new Date(createdAt.seconds * 1000);
@@ -50,12 +80,7 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
   }
 
   /**
-   * The label a given admin sees for this ticket. Every admin looks at the
-   * same ticket document, but the label depends on *who's looking*:
-   *  - resolved tickets always read "Resolved"
-   *  - the admin who claimed it sees "Assigned" (it's theirs to handle)
-   *  - every other admin sees "In-Progress" (someone's on it, not them)
-   *  - unclaimed tickets fall back to their raw status ("open"/"new")
+   * The label a given admin sees for this ticket.
    */
   statusLabel(ticket: any): string {
     if (ticket.status === 'resolved') return 'Resolved';
@@ -71,6 +96,32 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
     return 'status-pill--open';
   }
 
+  priorityLabel(ticket: any): string {
+    return ticket.priority || 'Low';
+  }
+
+  priorityClass(ticket: any): string {
+    const p = (ticket.priority || 'low').toLowerCase();
+    if (p === 'urgent') return 'priority-pill--urgent';
+    if (p === 'high') return 'priority-pill--high';
+    if (p === 'medium') return 'priority-pill--medium';
+    return 'priority-pill--low';
+  }
+
+  categoryLabel(ticket: any): string {
+    return ticket.category || 'General';
+  }
+
+  categoryClass(ticket: any): string {
+    const c = (ticket.category || '').toLowerCase();
+    if (c.includes('payment')) return 'category-pill--payment';
+    if (c.includes('safety')) return 'category-pill--safety';
+    if (c.includes('booking') || c.includes('tour')) return 'category-pill--booking';
+    if (c.includes('bug') || c.includes('tech')) return 'category-pill--tech';
+    if (c.includes('feedback')) return 'category-pill--feedback';
+    return 'category-pill--general';
+  }
+
   closeMenu() { this.openMenuId = null; }
 
   // Clicking anywhere outside an open menu closes it.
@@ -84,7 +135,7 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
       await this.support.updateTicket(ticket.id, { status });
     } catch (err) {
       console.error('Failed to update ticket status', err);
-      alert('Failed to update ticket status');
+      this.overlay.show('Failed to update ticket status', 'Error');
     } finally { this.isLoading = false; }
   }
 
@@ -96,7 +147,7 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
       await this.support.deleteTicket(ticket.id);
     } catch (err) {
       console.error('Failed to delete ticket', err);
-      alert('Failed to delete ticket');
+      this.overlay.show('Failed to delete ticket', 'Error');
     } finally { this.isLoading = false; }
   }
   toggleMenu(ticketId: string, event: MouseEvent) {

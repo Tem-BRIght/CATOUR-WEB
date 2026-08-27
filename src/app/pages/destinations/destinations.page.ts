@@ -102,9 +102,9 @@ export class DestinationsPage implements OnInit {
 
   ngOnInit(): void {
     this.isSuperAdmin = this.authService.isSuperAdmin();
-    this.canCreate = this.isSuperAdmin;
-    this.canUpdate = this.isSuperAdmin;
-    this.canDelete = this.isSuperAdmin;
+    this.canCreate = this.authService.hasAccess({ table: 'destinations', action: 'create' });
+    this.canUpdate = this.authService.hasAccess({ table: 'destinations', action: 'update' });
+    this.canDelete = this.authService.hasAccess({ table: 'destinations', action: 'delete' });
     this.loadDestinations();
     this.loadRanking();
     this.loadTourTypes();
@@ -499,7 +499,15 @@ export class DestinationsPage implements OnInit {
     if (!this.form.name?.trim()) { this.errorMessage = 'Destination name is required.'; return; }
     this.isSaving = true;
     const now = new Date().toISOString();
-    const payload = { ...this.emptyForm(), ...this.form, name: this.form.name.trim(), tourTypeIds: this.form.tourTypeIds || [], updatedAt: now };
+    const trimmedName = this.form.name.trim();
+    const payload = {
+      ...this.emptyForm(),
+      ...this.form,
+      name: trimmedName,
+      title: trimmedName,
+      tourTypeIds: this.form.tourTypeIds || [],
+      updatedAt: now,
+    };
     try {
       let destinationId = this.selectedDestination?.id || '';
       if (this.isEditing && this.selectedDestination) {
@@ -547,13 +555,46 @@ export class DestinationsPage implements OnInit {
   async deleteContent(): Promise<void> {
     if (!this.selectedDestination || !this.canDelete) return;
     this.isSaving = true;
+    const destId = this.selectedDestination.id;
     try {
-      await deleteDoc(doc(this.db, 'destinations', this.selectedDestination.id));
-      this.allDestinations = this.allDestinations.filter((item) => item.id !== this.selectedDestination?.id);
+      await deleteDoc(doc(this.db, 'destinations', destId));
+
+      // Clean up tour types assigned to this destination
+      const tourTypesSnapshot = await getDocs(collection(this.db, 'tourTypes'));
+      await Promise.all(tourTypesSnapshot.docs.map(async (tSnap) => {
+        const tData = tSnap.data();
+        const destinations = Array.isArray(tData['destinations']) ? tData['destinations'] as string[] : [];
+        if (!destinations.includes(destId)) return;
+        await updateDoc(doc(this.db, 'tourTypes', tSnap.id), {
+          destinations: destinations.filter((id) => id !== destId),
+          updatedAt: new Date().toISOString(),
+        });
+      }));
+
+      // Clean up tour guides assigned to this destination
+      const guidesSnapshot = await getDocs(collection(this.db, 'tourGuides'));
+      await Promise.all(guidesSnapshot.docs.map(async (gSnap) => {
+        const gData = gSnap.data();
+        const assignedDestinationIds = Array.isArray(gData['assignedDestinationIds']) ? gData['assignedDestinationIds'] as string[] : [];
+        const assignedDestId = gData['assignedDestId'] || '';
+        if (!assignedDestinationIds.includes(destId) && assignedDestId !== destId) return;
+
+        const updatedDestIds = assignedDestinationIds.filter((id) => id !== destId);
+        await updateDoc(doc(this.db, 'tourGuides', gSnap.id), {
+          assignedDestinationIds: updatedDestIds,
+          assignedDestId: assignedDestId === destId ? (updatedDestIds[0] || '') : assignedDestId,
+          updatedAt: new Date().toISOString(),
+        });
+      }));
+
+      this.allDestinations = this.allDestinations.filter((item) => item.id !== destId);
       this.applyFilters();
       this.cancelDelete();
-    } catch (error) { this.errorMessage = 'Failed to delete destination. Please try again.'; }
-    finally { this.isSaving = false; }
+      await this.loadTourTypes();
+    } catch (error) {
+      console.error('[DestinationsPage] Failed to delete destination:', error);
+      this.errorMessage = 'Failed to delete destination. Please try again.';
+    } finally { this.isSaving = false; }
   }
 
   openTempCloseModal(destination: DestinationItem): void { this.selectedDestination = destination; this.tempCloseReason = ''; this.showTempCloseModal = true; }

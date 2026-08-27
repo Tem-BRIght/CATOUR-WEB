@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
 import { PageAccessibilityDirective } from '../../shared/directives/page-accessibility.directive';
 
@@ -61,13 +62,13 @@ export class TourTypesPage implements OnInit {
     destinations: [] as string[],
   };
 
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService, private readonly overlay: OverlayService) {}
 
   async ngOnInit(): Promise<void> {
     this.isSuperAdmin = this.authService.isSuperAdmin();
-    this.canCreate = this.isSuperAdmin;
-    this.canUpdate = this.isSuperAdmin;
-    this.canDelete = this.isSuperAdmin;
+    this.canCreate = this.authService.hasAccess({ table: 'tourTypes', action: 'create' });
+    this.canUpdate = this.authService.hasAccess({ table: 'tourTypes', action: 'update' });
+    this.canDelete = this.authService.hasAccess({ table: 'tourTypes', action: 'delete' });
     await this.loadDestinations();
     await this.loadTourTypes();
   }
@@ -202,35 +203,59 @@ export class TourTypesPage implements OnInit {
 
   async saveTourType(): Promise<void> {
     if (!this.form.name.trim()) {
-      alert('Please enter a Tour Type name.');
+      this.overlay.show('Please enter a Tour Type name.');
       return;
     }
 
     this.isSaving = true;
     try {
+      const destinations = this.normalizeDestinationOrder(this.form.destinations);
       const payload = {
         name: this.form.name.trim(),
         description: this.form.description.trim(),
         // Array order is the tour route: index 0 is the first map stop.
-        destinations: this.normalizeDestinationOrder(this.form.destinations),
+        destinations,
         updatedAt: new Date().toISOString(),
       };
 
+      let tourTypeId = this.form.id;
       if (this.isEditing && this.form.id) {
         await updateDoc(doc(this.db, this.TOUR_TYPES_COLL, this.form.id), payload);
       } else {
-        await addDoc(collection(this.db, this.TOUR_TYPES_COLL), {
+        const created = await addDoc(collection(this.db, this.TOUR_TYPES_COLL), {
           ...payload,
           createdAt: new Date().toISOString(),
         });
+        tourTypeId = created.id;
       }
+
+      // Sync tourTypeIds in destinations collection
+      const assignedDestIds = new Set(destinations);
+      const destSnapshot = await getDocs(collection(this.db, this.DEST_COLL));
+      await Promise.all(destSnapshot.docs.map(async (dSnap) => {
+        const dData = dSnap.data();
+        const existingTourTypeIds = new Set<string>(Array.isArray(dData['tourTypeIds']) ? dData['tourTypeIds'] : []);
+        const shouldHave = assignedDestIds.has(dSnap.id);
+        const has = existingTourTypeIds.has(tourTypeId);
+        if (shouldHave === has) return;
+
+        if (shouldHave) {
+          existingTourTypeIds.add(tourTypeId);
+        } else {
+          existingTourTypeIds.delete(tourTypeId);
+        }
+        await updateDoc(doc(this.db, this.DEST_COLL, dSnap.id), {
+          tourTypeIds: Array.from(existingTourTypeIds),
+          updatedAt: new Date().toISOString(),
+        });
+      }));
 
       this.closeModal();
       await this.loadTourTypes();
       await this.loadDestinations();
     } catch (error) {
       console.error('Failed to save tour type:', error);
-      alert('Could not save this tour type. Please try again.');
+      this.overlay.show('Could not save this tour type. Please try again.', 'Error');
     } finally {
       this.isSaving = false;
     }
@@ -243,6 +268,8 @@ export class TourTypesPage implements OnInit {
 
     try {
       await deleteDoc(doc(this.db, this.TOUR_TYPES_COLL, type.id));
+
+      // Clean up tour guides assigned to this tour type
       const guidesSnapshot = await getDocs(collection(this.db, 'tourGuides'));
       await Promise.all(guidesSnapshot.docs.map((guideDoc) => {
         const data = guideDoc.data();
@@ -252,10 +279,24 @@ export class TourTypesPage implements OnInit {
           tourTypeIds: tourTypeIds.filter((id) => id !== type.id),
         });
       }));
+
+      // Clean up destinations assigned to this tour type
+      const destSnapshot = await getDocs(collection(this.db, this.DEST_COLL));
+      await Promise.all(destSnapshot.docs.map(async (dSnap) => {
+        const dData = dSnap.data();
+        const tourTypeIds = Array.isArray(dData['tourTypeIds']) ? dData['tourTypeIds'] as string[] : [];
+        if (!tourTypeIds.includes(type.id)) return;
+        await updateDoc(doc(this.db, this.DEST_COLL, dSnap.id), {
+          tourTypeIds: tourTypeIds.filter((id) => id !== type.id),
+          updatedAt: new Date().toISOString(),
+        });
+      }));
+
       await this.loadTourTypes();
+      await this.loadDestinations();
     } catch (error) {
       console.error('Failed to delete tour type:', error);
-      alert('Could not delete the selected tour type.');
+      this.overlay.show('Could not delete the selected tour type.', 'Error');
     }
   }
 }

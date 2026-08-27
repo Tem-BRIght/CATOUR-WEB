@@ -1,6 +1,6 @@
 <app-admin-layout [title]="'Tour Guides Management'" [isSuperAdmin]="isSuperAdmin">
   <div slot="actions">
-    <button class="btn-primary" (click)="openAddGuideModal()">+ Add Tour Guide</button>
+    <button class="btn-primary" (click)="openAddGuideModal()" [disabled]="!canCreate">+ Add Tour Guide</button>
   </div>
 
   
@@ -44,11 +44,11 @@
             <td>{{ guide.gender || '—' }}</td>
             <td>{{ guide.createdAt }}</td>
             <td class="text-center actions-cell">
-              <button class="action-link assign" (click)="openAssignModal(guide)">Assign Dest.</button>
+              <button class="action-link assign" (click)="openAssignModal(guide)" [disabled]="!canUpdate">Assign Dest.</button>
               <span class="action-separator">|</span>
-              <button class="action-link edit" (click)="openEditGuideModal(guide)">Edit</button>
+              <button class="action-link edit" (click)="openEditGuideModal(guide)" [disabled]="!canUpdate">Edit</button>
               <span class="action-separator">|</span>
-              <button class="action-link delete" (click)="deleteGuide(guide)">Delete</button>
+              <button class="action-link delete" (click)="deleteGuide(guide)" [disabled]="!canDelete">Delete</button>
             </td>
           </tr>
         </tbody>

@@ -179,9 +179,16 @@
       </div>
       
       <div class="pagination" *ngIf="totalPages > 1">
-        <button class="page-btn" type="button" (click)="previousPage()" [disabled]="currentPage === 1">Prev</button>
-        <button class="page-btn" type="button" *ngFor="let page of pages" (click)="changePage(page)" [class.active]="page === currentPage">{{ page }}</button>
-        <button class="page-btn" type="button" (click)="nextPage()" [disabled]="currentPage === totalPages">Next</button>
+        <span class="pagination-info">
+          Showing {{ (currentPage - 1) * itemsPerPage + 1 }} –
+          {{ currentPage * itemsPerPage > totalItems ? totalItems : currentPage * itemsPerPage }}
+          of {{ totalItems }}
+        </span>
+        <div class="pagination-controls">
+          <button class="page-btn" type="button" (click)="previousPage()" [disabled]="currentPage === 1">‹ Prev</button>
+          <button class="page-btn" type="button" *ngFor="let page of pages" (click)="changePage(page)" [class.active]="page === currentPage">{{ page }}</button>
+          <button class="page-btn" type="button" (click)="nextPage()" [disabled]="currentPage === totalPages">Next ›</button>
+        </div>
       </div>
 
       </ng-container><!-- /activeTab === 'destination' -->
@@ -336,13 +343,6 @@
             <button class="page-btn" (click)="guideNextPage()" [disabled]="guideCurrentPage === guideTotalPages">Next ›</button>
           </div>
         </div>
-      </div>
-
-      
-      <div class="pagination" *ngIf="totalPages > 1">
-        <button class="page-btn" type="button" (click)="previousPage()" [disabled]="currentPage === 1">Prev</button>
-        <button class="page-btn" type="button" *ngFor="let page of pages" (click)="changePage(page)" [class.active]="page === currentPage">{{ page }}</button>
-        <button class="page-btn" type="button" (click)="nextPage()" [disabled]="currentPage === totalPages">Next</button>
       </div>
 
       </ng-container><!-- /activeTab === 'guide' -->

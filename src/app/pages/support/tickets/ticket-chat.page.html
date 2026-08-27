@@ -1,29 +1,50 @@
 <app-admin-layout title="Ticket Chat" [isSuperAdmin]="authService.isSuperAdmin()">
   <div class="chat-container" *ngIf="ticket; else missing">
     <header class="chat-header">
-      <a [routerLink]="['/support/tickets']">Back to tickets</a>
-      <div>
-        <h2>{{ ticket.userName || ticket.userEmail || 'User' }}</h2>
-        <p>{{ ticket.userEmail || '' }}</p>
+      <a class="back-link" [routerLink]="['/support/tickets']">← Back to tickets</a>
+      <div class="header-info">
+        <div class="title-row">
+          <h2>{{ ticket.userName || ticket.userEmail || 'Tourist' }}</h2>
+          <div class="header-badges">
+            <span class="category-pill" [ngClass]="categoryClass()">{{ categoryLabel() }}</span>
+            <span class="priority-pill" [ngClass]="priorityClass()">{{ priorityLabel() }}</span>
+            <span class="status">{{ ticket.status || 'open' }}</span>
+          </div>
+        </div>
+        <p class="user-email">{{ ticket.userEmail || ticket.email || '' }}</p>
       </div>
-      <span class="status">{{ ticket.status || 'open' }}</span>
     </header>
 
     <div class="lock-notice" *ngIf="readOnly">
-      Naka-assign na ito kay {{ ticket.assignedAdminName || ticket.assignedAdminId }}.
+      Assigned to {{ ticket.assignedAdminName || ticket.assignedAdminId }}.
     </div>
 
     <main class="messages" aria-live="polite">
         <div *ngFor="let message of messages" class="message" [class.admin-message]="message.senderRole === 'admin'">
           <span class="message-sender">{{ message.senderRole === 'admin' ? 'You' : (ticket.userName || 'Tourist') }}</span>
           <p>{{ message.text }}</p>
-          <time>{{ messageDate(message.createdAt) | date:'medium' }}</time>
+          <time>{{ messageDate(message.createdAt) | date:'short' }}</time>
         </div>
     </main>
 
+    <!-- Quick Response Templates Toolbar -->
+    <div class="quick-templates-bar" *ngIf="!readOnly">
+      <span class="quick-templates-title">Quick Reply:</span>
+      <div class="quick-templates-scroll">
+        <button
+          *ngFor="let tmpl of quickTemplates"
+          type="button"
+          class="template-chip"
+          (click)="applyTemplate(tmpl.text)"
+        >
+          {{ tmpl.label }}
+        </button>
+      </div>
+    </div>
+
     <form class="composer" (ngSubmit)="send()">
-        <textarea name="draft" [(ngModel)]="draft" [disabled]="readOnly || isSending" maxlength="4000" placeholder="Write a reply..."></textarea>
-        <button type="submit" [disabled]="readOnly || isSending || !draft.trim()">Send</button>
+        <textarea name="draft" [(ngModel)]="draft" [disabled]="readOnly || isSending" maxlength="4000" placeholder="Write a professional reply..."></textarea>
+        <button type="submit" [disabled]="readOnly || isSending || !draft.trim()">Send Reply</button>
     </form>
   </div>
   <ng-template #missing><p class="missing">Ticket not found.</p></ng-template>

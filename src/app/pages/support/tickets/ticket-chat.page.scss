@@ -10,20 +10,60 @@
 
 .chat-header {
 	display: flex;
-	align-items: center;
-	gap: 16px;
+	align-items: flex-start;
+	gap: 14px;
 	padding: 0 0 16px;
 	border-bottom: 1px solid #e5e7eb;
 }
 
-.chat-header a { color: #2563eb; font-size: 13px; white-space: nowrap; }
-.chat-header h2, .chat-header p { margin: 0; }
-.chat-header h2 { color: #111827; font-size: 18px; font-weight: 600; }
-.chat-header p { margin-top: 2px; color: #6b7280; font-size: 12px; }
-.chat-header > div { flex: 1; min-width: 0; }
+.back-link {
+	color: #2563eb;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	text-decoration: none;
+	padding-top: 2px;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
+.header-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+
+	h2 {
+		margin: 0;
+		color: #111827;
+		font-size: 18px;
+		font-weight: 700;
+	}
+}
+
+.header-badges {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.user-email {
+	margin: 3px 0 0;
+	color: #6b7280;
+	font-size: 12px;
+}
 
 .status {
-	padding: 4px 10px;
+	padding: 3px 9px;
 	border-radius: 999px;
 	background: #eff6ff;
 	color: #1d4ed8;
@@ -31,6 +71,97 @@
 	font-weight: 600;
 	text-transform: capitalize;
 	white-space: nowrap;
+	border: 1px solid #bfdbfe;
+}
+
+// ── Category & Priority Pills ─────────────────────────────────────────────
+.category-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2.5px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	background: #f3f4f6;
+	color: #374151;
+	border: 1px solid #e5e7eb;
+}
+
+.category-pill--booking  { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+.category-pill--payment  { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.category-pill--tech     { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+.category-pill--safety   { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.category-pill--feedback { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.category-pill--general  { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+.priority-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2.5px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.priority-pill--urgent { background: #ef4444; color: #ffffff; }
+.priority-pill--high   { background: #f97316; color: #ffffff; }
+.priority-pill--medium { background: #3b82f6; color: #ffffff; }
+.priority-pill--low    { background: #64748b; color: #ffffff; }
+
+// ── Quick Response Templates ──────────────────────────────────────────────
+.quick-templates-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 0;
+	border-top: 1px solid #e5e7eb;
+	background: #ffffff;
+}
+
+.quick-templates-title {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #6b7280;
+	white-space: nowrap;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.quick-templates-scroll {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	scrollbar-width: none;
+
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
+.template-chip {
+	flex-shrink: 0;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: #f1f5f9;
+	border: 1px solid #e2e8f0;
+	color: #334155;
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.15s ease;
+	white-space: nowrap;
+
+	&:hover {
+		background: #eff6ff;
+		border-color: #2563eb;
+		color: #2563eb;
+	}
+
+	&:active {
+		transform: scale(0.96);
+	}
 }
 
 .lock-notice {

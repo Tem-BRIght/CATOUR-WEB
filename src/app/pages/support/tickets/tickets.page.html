@@ -1,11 +1,72 @@
 <app-admin-layout title="Support Tickets" [isSuperAdmin]="isSuperAdmin">
   <div class="support-container">
-    <h2>Support Tickets</h2>
+    <div class="support-header-row">
+      <div>
+        <h2>Support Tickets</h2>
+        <p class="support-sub">Manage and respond to tourist inquiries and support requests</p>
+      </div>
+
+      <div class="support-stats">
+        <span class="stat-badge total">Total: {{ tickets.length }}</span>
+      </div>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="support-filter-bar">
+      <div class="filter-tabs">
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedFilter === 'all'"
+          (click)="selectedFilter = 'all'"
+        >All</button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedFilter === 'open'"
+          (click)="selectedFilter = 'open'"
+        >Open</button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedFilter === 'assigned'"
+          (click)="selectedFilter = 'assigned'"
+        >Assigned</button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedFilter === 'resolved'"
+          (click)="selectedFilter = 'resolved'"
+        >Resolved</button>
+      </div>
+
+      <div class="filter-controls">
+        <select class="category-select" [(ngModel)]="selectedCategory">
+          <option value="all">All Topics</option>
+          <option value="General Inquiry">General Inquiry</option>
+          <option value="Tour Booking">Tour Booking</option>
+          <option value="Payment">Payment & Fees</option>
+          <option value="Technical Bug">Technical Issue</option>
+          <option value="Safety Concern">Safety Concern</option>
+          <option value="Feedback">Feedback</option>
+        </select>
+
+        <input
+          type="text"
+          class="search-input"
+          placeholder="Search by user, message, email…"
+          [(ngModel)]="searchQuery"
+        />
+      </div>
+    </div>
+
     <table class="tickets-table">
       <thead>
         <tr>
-          <th>ID</th>
+          <th>#</th>
           <th>User</th>
+          <th>Category</th>
+          <th>Priority</th>
           <th>Message</th>
           <th>Date</th>
           <th>Status</th>
@@ -13,17 +74,34 @@
         </tr>
       </thead>
       <tbody>
-        <tr *ngFor="let t of tickets; let i = index">
+        <tr *ngFor="let t of filteredTickets; let i = index">
           <td>{{ i + 1 }}</td>
-          <td>{{ t.userName || t.userEmail || 'Unknown' }}</td>
-          <td class="message">{{ t.message || t.details || '' }}</td>
-          <td>{{ createdAtDate(t.createdAt) | date:'medium' }}</td>
+          <td>
+            <div class="user-cell">
+              <strong>{{ t.userName || 'Tourist' }}</strong>
+              <small>{{ t.userEmail || t.email || '' }}</small>
+            </div>
+          </td>
+          <td>
+            <span class="category-pill" [ngClass]="categoryClass(t)">
+              {{ categoryLabel(t) }}
+            </span>
+          </td>
+          <td>
+            <span class="priority-pill" [ngClass]="priorityClass(t)">
+              {{ priorityLabel(t) }}
+            </span>
+          </td>
+          <td class="message">
+            <span class="message-text">{{ t.message || t.details || t.subject || '' }}</span>
+          </td>
+          <td>{{ createdAtDate(t.createdAt) | date:'short' }}</td>
           <td>
             <span class="status-pill" [ngClass]="statusClass(t)">{{ statusLabel(t) }}</span>
             <span *ngIf="t.unreadByAdmin" class="unread-badge">Unread</span>
           </td>
           <td>
-            <a [routerLink]="['/support/tickets', t.id, 'chat']">Open chat</a>
+            <a class="chat-link" [routerLink]="['/support/tickets', t.id, 'chat']">Open chat</a>
 
             <div class="actions-menu" (click)="$event.stopPropagation()">
               <button
@@ -45,6 +123,9 @@
               </div>
             </div>
           </td>
+        </tr>
+        <tr *ngIf="filteredTickets.length === 0">
+          <td colspan="8" class="empty-cell">No support tickets match your filters.</td>
         </tr>
       </tbody>
     </table>

@@ -558,44 +558,53 @@ tr:hover {
 
 /* PAGINATION */
 .pagination {
-  display: flex;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 20px;
+  gap: 12px;
 }
 
 .pagination-info {
-  font-size: 10px;
+  font-size: 13px;
   color: #7f8c8d;
+  white-space: nowrap;
 }
 
 .pagination-controls {
   display: flex;
-  gap: 0.4rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .page-btn {
-  border: 0;
-  border-radius: 8px;
-  padding: 0.65rem 0.95rem;
-  font-weight: 700;
+  min-width: 40px;
+  padding: 6px 11px;
+  border: 1px solid #e8ecf0;
+  background: #fff;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
-  background: #eef2f6;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
   color: #2c3e50;
 }
 
 .page-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  background: #f0f2f5;
+  border-color: #bbb;
 }
 
 .page-btn.active {
   background: #3498db;
   color: #fff;
+  border-color: #3498db;
 }
 
 .page-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
@@ -1050,22 +1059,6 @@ tr:hover {
     padding: 14px 16px;
     flex-wrap: wrap;
     gap: 8px;
-  }
-
-  /* Pagination stacks vertically */
-  .pagination {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .pagination-controls {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .pagination-info {
-    text-align: center;
   }
 
   /* Modal takes full width with small margins */

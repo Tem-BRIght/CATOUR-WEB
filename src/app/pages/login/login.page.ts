@@ -7,6 +7,7 @@ import {
 } from '@ionic/angular/standalone';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 
 @Component({
   selector: 'app-login',
@@ -43,7 +44,8 @@ export class LoginPage implements OnInit {
 
   constructor(
     private router: Router,
-    private authService: AuthService
+    private authService: AuthService,
+    private overlay: OverlayService
   ) {}
 
   ngOnInit() {}
@@ -109,15 +111,15 @@ export class LoginPage implements OnInit {
 
   async forgotPassword() {
     if (!this.email) {
-      alert('Please enter your email address to reset your password.');
+      this.overlay.show('Please enter your email address to reset your password.');
       return;
     }
     try {
       await this.authService.sendPasswordReset(this.email);
-      alert('Password reset email sent. Check your inbox.');
+      this.overlay.show('Password reset email sent. Check your inbox.');
     } catch (err: any) {
       console.error('Forgot password error:', err);
-      alert(this.formatAuthError(err));
+      this.overlay.show(this.formatAuthError(err), 'Error');
     }
   }
 
@@ -143,17 +145,17 @@ export class LoginPage implements OnInit {
       !this.newFirstName || !this.newSurname ||
       !this.newEmail     || !this.newPassword || !this.confirmPassword
     ) {
-      alert('Please fill in all fields.');
+      this.overlay.show('Please fill in all fields.');
       return;
     }
 
     if (this.newPassword !== this.confirmPassword) {
-      alert('Passwords do not match.');
+      this.overlay.show('Passwords do not match.');
       return;
     }
 
     if (this.newPassword.length < 6) {
-      alert('Password must be at least 6 characters.');
+      this.overlay.show('Password must be at least 6 characters.');
       return;
     }
 
@@ -172,7 +174,7 @@ export class LoginPage implements OnInit {
       }, 2000);
     } catch (err: any) {
       console.error('Create account error:', err);
-      alert(this.formatAuthError(err));
+      this.overlay.show(this.formatAuthError(err), 'Error');
     } finally {
       this.isCreating = false;
     }

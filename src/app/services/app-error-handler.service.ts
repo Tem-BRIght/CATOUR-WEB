@@ -3,14 +3,9 @@ import { ErrorHandler, Injectable } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class AppErrorHandler implements ErrorHandler {
   handleError(error: any): void {
-    const message = error?.message ?? 'Unknown application error';
-    const stack = error?.stack ?? '';
+    const normalized = this.normalizeError(error);
 
-    console.error('[AppErrorHandler] Uncaught Angular error:', {
-      message,
-      stack,
-      error,
-    });
+    console.error('[AppErrorHandler] Uncaught Angular error:', normalized);
 
     if (typeof window !== 'undefined') {
       const existing = document.getElementById('app-global-error');
@@ -32,5 +27,43 @@ export class AppErrorHandler implements ErrorHandler {
         document.body.appendChild(container);
       }
     }
+  }
+
+  private normalizeError(error: unknown): {
+    message: string;
+    code?: string;
+    stack?: string;
+    originalError: unknown;
+  } {
+    if (error && typeof error === 'object' && 'rejection' in error) {
+      const rejection = (error as { rejection?: unknown }).rejection;
+      return this.normalizeError(rejection ?? error);
+    }
+
+    if (error instanceof Error) {
+      return {
+        message: error.message || 'Unknown application error',
+        stack: error.stack,
+        originalError: error,
+      };
+    }
+
+    if (typeof error === 'string') {
+      return { message: error, originalError: error };
+    }
+
+    if (error && typeof error === 'object') {
+      const candidate = error as { message?: unknown; code?: unknown; stack?: unknown };
+      return {
+        message: typeof candidate.message === 'string'
+          ? candidate.message
+          : 'Unknown application error',
+        code: typeof candidate.code === 'string' ? candidate.code : undefined,
+        stack: typeof candidate.stack === 'string' ? candidate.stack : undefined,
+        originalError: error,
+      };
+    }
+
+    return { message: 'Unknown application error', originalError: error };
   }
 }

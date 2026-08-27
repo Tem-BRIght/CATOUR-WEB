@@ -8,12 +8,13 @@ import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { doc, getFirestore, setDoc, serverTimestamp } from 'firebase/firestore';
 import { AuthService } from './services/auth.service';
 import { environment } from '../environments/environment';
+import { AppOverlayComponent } from './shared/components/app-overlay/app-overlay.component';
 
 @Component({
   selector: 'app-root',
   templateUrl: 'app.component.html',
   standalone: true,
-  imports: [IonApp, IonRouterOutlet],
+  imports: [IonApp, IonRouterOutlet, AppOverlayComponent],
 })
 export class AppComponent implements OnInit, OnDestroy {
   private cleanupPush: (() => void) | null = null;

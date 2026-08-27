@@ -1,4 +1,7 @@
 <app-admin-layout [title]="'User Accounts'" [isSuperAdmin]="isSuperAdmin">
+  <div slot="actions" *ngIf="canEdit">
+    <button class="btn-primary" (click)="openAddUserModal()">+ Add User</button>
+  </div>
   <div *ngIf="isFetching" class="loading-banner">Loading user accounts…</div>
   <div class="error-banner" *ngIf="errorMessage">
     {{ errorMessage }}

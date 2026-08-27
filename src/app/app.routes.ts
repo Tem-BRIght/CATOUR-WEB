@@ -1,11 +1,13 @@
 import { Routes } from '@angular/router';
 import { AdminGuard } from './guards/admin.guard';
+import { rootRedirectGuard } from './guards/root-redirect.guard';
 
 export const routes: Routes = [
   {
     path: '',
-    redirectTo: '/login',
     pathMatch: 'full',
+    canActivate: [rootRedirectGuard],
+    loadComponent: () => import('./pages/root-redirect/root-redirect.page').then(m => m.RootRedirectPage),
   },
   {
     path: 'login',
@@ -39,6 +41,11 @@ export const routes: Routes = [
   {
     path: 'destinations',
     loadComponent: () => import('./pages/destinations/destinations.page').then(m => m.DestinationsPage),
+    canActivate: [AdminGuard]
+  },
+  {
+    path: 'tour-types',
+    loadComponent: () => import('./pages/tour-types/tour-types.page').then(m => m.TourTypesPage),
     canActivate: [AdminGuard]
   },
   {

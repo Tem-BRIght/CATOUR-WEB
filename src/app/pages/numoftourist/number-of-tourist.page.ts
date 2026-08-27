@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 import { FirebaseService } from '../../services/firebase.service';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
 import * as XLSX from 'xlsx';
@@ -101,7 +102,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
 
   constructor(
     private authService:     AuthService,
-    private firebaseService: FirebaseService
+    private firebaseService: FirebaseService,
+    private overlay:         OverlayService
   ) {}
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
@@ -556,7 +558,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
         XLSX.writeFile(wb, `analytics_report_${this.selectedPeriod}_${this.selectedYear}.xlsx`);
       } catch (err) {
         console.error('Failed to generate Excel report:', err);
-        alert('Failed to generate report. Please try again.');
+        this.overlay.show('Failed to generate report. Please try again.', 'Error');
       } finally {
         this.isGeneratingReport = false;
       }
@@ -596,7 +598,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       XLSX.writeFile(wb, `analytics_data_${this.selectedPeriod}_${this.selectedYear}.xlsx`);
     } catch (err) {
       console.error('Failed to export data:', err);
-      alert('Failed to export data. Please try again.');
+      this.overlay.show('Failed to export data. Please try again.', 'Error');
     }
   }
 

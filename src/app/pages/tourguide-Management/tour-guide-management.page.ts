@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
+import { OverlayService } from '../../services/overlay.service';
 import { AdminLayoutComponent } from '../../shared/components/admin-layout/admin-layout.component';
 import { FilterBarComponent } from '../../shared/components/filter-bar/filter-bar.component';
 import { initializeApp, getApps, getApp } from 'firebase/app';
@@ -60,6 +61,7 @@ interface TourGuide {
   city:               string;
   district:           string;
   barangay:           string;
+  address?:           string;
   assignedDestId:     string;
   assignedDestName:   string;
   availabilityStatus: string;
@@ -91,6 +93,15 @@ function buildTempPassword(lastName: string, age: string | number): string {
   const namePart = (lastName || 'Guide').replace(/\s+/g, '');
   const raw = `${namePart}${age ?? ''}`;
   return raw.length >= 6 ? raw : raw.padEnd(6, '0');
+}
+
+function newEndMinutesForSlot(start: string, end: string): number {
+  const [startHour, startMinute] = start.split(':').map(Number);
+  const [endHour, endMinute] = end.split(':').map(Number);
+  const startMinutes = startHour * 60 + startMinute;
+  let endMinutes = endHour * 60 + endMinute;
+  if (endMinutes < startMinutes) endMinutes += 24 * 60;
+  return endMinutes;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -143,6 +154,7 @@ export class TourGuideManagementPage implements OnInit {
     city:               '',
     district:           '',
     barangay:           '',
+    address:            '',
     assignedDestId:     '',
     availabilityStatus: 'Available',
     photoUrl:           '',
@@ -182,7 +194,8 @@ export class TourGuideManagementPage implements OnInit {
     if (!start || !end) return '';
     const [sh, sm] = start.split(':').map(Number);
     const [eh, em] = end.split(':').map(Number);
-    const total = (eh * 60 + em) - (sh * 60 + sm);
+    let total = (eh * 60 + em) - (sh * 60 + sm);
+    if (total < 0) total += 24 * 60;
     if (total <= 0) return '';
     const h = Math.floor(total / 60);
     const m = total % 60;
@@ -206,21 +219,21 @@ export class TourGuideManagementPage implements OnInit {
 
   addAvailabilitySlot() {
     const { date, startTime, endTime, maxSpots } = this.newSlot;
-    if (!date)      { alert('Please select a date.');       return; }
-    if (!startTime) { alert('Please select a start time.'); return; }
-    if (!endTime)   { alert('Please select an end time.');  return; }
-    if (!maxSpots || maxSpots < 1) { alert('Please set a maximum capacity (at least 1).'); return; }
+    if (!date)      { this.overlay.show('Please select a date.');       return; }
+    if (!startTime) { this.overlay.show('Please select a start time.'); return; }
+    if (!endTime)   { this.overlay.show('Please select an end time.');  return; }
+    if (!maxSpots || maxSpots < 1) { this.overlay.show('Please set a maximum capacity (at least 1).'); return; }
 
     const duration = this.calcDuration(startTime, endTime);
-    if (!duration)  { alert('End time must be after start time.'); return; }
+    if (!duration)  { this.overlay.show('End time must be after start time.'); return; }
 
     const newStartMinutes = this.timeToMinutes(startTime);
-    const newEndMinutes = this.timeToMinutes(endTime);
+    const newEndMinutes = newEndMinutesForSlot(startTime, endTime);
     const conflict = this.availabilitySlots.find((slot, index) => {
       if (index === this.editingSlotIndex) return false;
       if (slot.date !== date) return false;
       const existingStart = this.timeToMinutes(slot.startTime);
-      const existingEnd = this.timeToMinutes(slot.endTime);
+      const existingEnd = newEndMinutesForSlot(slot.startTime, slot.endTime);
       if (existingStart < 0 || existingEnd < 0) return false;
 
       const overlaps = newStartMinutes < existingEnd && newEndMinutes > existingStart;
@@ -228,14 +241,14 @@ export class TourGuideManagementPage implements OnInit {
     });
 
     if (conflict) {
-      alert(`This time slot overlaps with an existing slot on the same date: ${conflict.startTime} - ${conflict.endTime}. Please choose a different time.`);
+      this.overlay.show(`This time slot overlaps with an existing slot on the same date: ${conflict.startTime} - ${conflict.endTime}. Please choose a different time.`);
       return;
     }
 
     const exists = this.availabilitySlots.some(
       (s, index) => index !== this.editingSlotIndex && s.date === date && s.startTime === startTime && s.endTime === endTime
     );
-    if (exists) { alert('This slot is already in the list.'); return; }
+    if (exists) { this.overlay.show('This slot is already in the list.'); return; }
 
     if (this.editingSlotIndex === null) {
       this.availabilitySlots.push({ date, startTime, endTime, duration, maxSpots });
@@ -283,7 +296,7 @@ export class TourGuideManagementPage implements OnInit {
       } catch (err) {
         this.availabilitySlots = previousSlots;
         console.error('Failed to delete availability slot:', err);
-        alert('The slot could not be deleted. Please try again.');
+        this.overlay.show('The slot could not be deleted. Please try again.', 'Error');
       }
     }
   }
@@ -387,6 +400,7 @@ export class TourGuideManagementPage implements OnInit {
     if (region) { this.guideForm.region = region; }
     if (city) { this.guideForm.city = city; }
     if (barangay) { this.guideForm.barangay = barangay; }
+    if (place.formatted_address) { this.guideForm.address = place.formatted_address; }
   }
 
   private getAddressComponent(components: any[], type: string): string {
@@ -411,7 +425,7 @@ export class TourGuideManagementPage implements OnInit {
   private readonly SCANNED_TOURISTS_COLL = 'scannedTourists';
   private readonly SESSIONS_COLL         = 'sessions';
 
-  constructor(public authService: AuthService) {
+  constructor(public authService: AuthService, private overlay: OverlayService) {
     const app = getApps().find(a => a.name === '[DEFAULT]')
       ?? initializeApp(environment.firebase);
     this.db = getFirestore(app);
@@ -505,6 +519,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               data['city']               || '',
           district:           data['district']           || '',
           barangay:           data['barangay']           || '',
+          address:            data['address']            || '',
           assignedDestId:     data['assignedDestId']     || '',
           assignedDestName:   data['assignedDestName']   || '',
           availabilityStatus: data['availabilityStatus'] || 'Available',
@@ -683,6 +698,8 @@ export class TourGuideManagementPage implements OnInit {
     this.guideForm.city               = '';
     this.guideForm.district           = '';
     this.guideForm.barangay           = '';
+    this.guideForm.address             = '';
+    this.locationSearchQuery           = '';
     this.guideForm.assignedDestId     = '';
     this.guideForm.availabilityStatus = 'Available';
     this.guideForm.photoUrl           = '';
@@ -710,6 +727,8 @@ export class TourGuideManagementPage implements OnInit {
     this.guideForm.city               = guide.city;
     this.guideForm.district           = guide.district;
     this.guideForm.barangay           = guide.barangay;
+    this.guideForm.address             = guide.address || '';
+    this.locationSearchQuery           = guide.address || '';
     this.guideForm.assignedDestId     = guide.assignedDestId;
     this.guideForm.availabilityStatus = guide.availabilityStatus;
     this.guideForm.photoUrl           = guide.photoUrl;
@@ -766,6 +785,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               this.guideForm.city,
           district:           this.guideForm.district,
           barangay:           this.guideForm.barangay,
+          address:            this.guideForm.address.trim(),
           birthdate:          this.guideForm.birthdate,
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
@@ -787,6 +807,7 @@ export class TourGuideManagementPage implements OnInit {
           contactNumber:    this.guideForm.phone,
           nationality:      this.guideForm.nationality,
           address: {
+            full:     this.guideForm.address.trim(),
             region:   this.guideForm.region,
             city:     this.guideForm.city,
             district: this.guideForm.district,
@@ -851,6 +872,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               this.guideForm.city,
           district:           this.guideForm.district,
           barangay:           this.guideForm.barangay,
+          address:            this.guideForm.address.trim(),
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
           availabilityStatus: this.guideForm.availabilityStatus,
@@ -873,6 +895,7 @@ export class TourGuideManagementPage implements OnInit {
           nationality:        this.guideForm.nationality,
           birthdate:          this.guideForm.birthdate,
           address: {
+            full:     this.guideForm.address.trim(),
             region:   this.guideForm.region,
             city:     this.guideForm.city,
             district: this.guideForm.district,
@@ -904,6 +927,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               this.guideForm.city,
           district:           this.guideForm.district,
           barangay:           this.guideForm.barangay,
+          address:            this.guideForm.address.trim(),
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
           availabilityStatus: this.guideForm.availabilityStatus,
@@ -917,6 +941,7 @@ export class TourGuideManagementPage implements OnInit {
         });
       }
 
+      this.applyFilters();
       this.closeGuideModal();
 
     } catch (err: any) {
@@ -943,6 +968,7 @@ export class TourGuideManagementPage implements OnInit {
         deletedAt: new Date().toISOString(),
       }).catch(() => { /* non-fatal */ });
       this.guides = this.guides.filter(g => g.id !== guide.id);
+      this.applyFilters();
     } catch (err) {
       console.error('Error deleting guide:', err);
       this.errorMessage = 'Failed to delete.';
@@ -959,20 +985,38 @@ export class TourGuideManagementPage implements OnInit {
   // ── Assign-Destinations Modal ─────────────────────────────────────────────
 
   async openAssignModal(guide: TourGuide) {
-    this.selectedGuide = guide;
+    let selectedGuide = guide;
+    try {
+      const guideSnapshot = await getDoc(doc(this.db, this.GUIDES_COLL, guide.id));
+      if (guideSnapshot.exists()) {
+        const latestData = guideSnapshot.data();
+        selectedGuide = {
+          ...guide,
+          ...latestData,
+          id: guide.id,
+          tourTypeIds: normalizeTourTypeIds(latestData['tourTypeIds']),
+          assignedDestinationIds: normalizeTourTypeIds(latestData['assignedDestinationIds']),
+          availabilitySlots: Array.isArray(latestData['availabilitySlots']) ? latestData['availabilitySlots'] : [],
+        } as TourGuide;
+      }
+    } catch (err) {
+      console.warn('Could not refresh guide assignments before opening modal:', err);
+    }
+
+    this.selectedGuide = selectedGuide;
     await this.loadAllDestinations();
     await this.loadTourTypes();
 
     // Clamp to a single tour type (tolerate older guides that may have many)
-    const normalizedGuideTypeIds = normalizeTourTypeIds(guide.tourTypeIds);
+    const normalizedGuideTypeIds = normalizeTourTypeIds(selectedGuide.tourTypeIds);
     this.selectedTourTypeIds = normalizedGuideTypeIds.length > 0
       ? [normalizedGuideTypeIds[0]]
       : [];
 
-    if (guide.assignedDestinationIds?.length) {
-      this.selectedDestinationIds = [...guide.assignedDestinationIds];
-    } else if (guide.assignedDestId) {
-      this.selectedDestinationIds = [guide.assignedDestId];
+    if (selectedGuide.assignedDestinationIds?.length) {
+      this.selectedDestinationIds = [...selectedGuide.assignedDestinationIds];
+    } else if (selectedGuide.assignedDestId) {
+      this.selectedDestinationIds = [selectedGuide.assignedDestId];
     } else {
       this.selectedDestinationIds = [];
     }
@@ -980,7 +1024,7 @@ export class TourGuideManagementPage implements OnInit {
     this.syncDestinationsFromTourTypes();
 
     // Load existing slots and convert to our format (if they have maxSpots, keep; else default)
-    const savedSlots = guide.availabilitySlots || [];
+    const savedSlots = selectedGuide.availabilitySlots || [];
     this.availabilitySlots = savedSlots.map((s: any) => ({
       date: s.date || '',
       startTime: s.startTime || '',
@@ -1049,7 +1093,7 @@ export class TourGuideManagementPage implements OnInit {
       const currentUser = auth.currentUser;
       if (!currentUser) {
         this.isLoading = false;
-        alert('You are not signed in. Please log in to save assignments.');
+        this.overlay.show('You are not signed in. Please log in to save assignments.', 'Error');
         return;
       }
 
@@ -1061,7 +1105,7 @@ export class TourGuideManagementPage implements OnInit {
         const isAdmin = role === 'admin' || role === 'super-admin';
         if (!isAdmin) {
           this.isLoading = false;
-          alert('You do not have permission to update assignments. Contact a super-admin.');
+          this.overlay.show('You do not have permission to update assignments. Contact a super-admin.', 'Error');
           return;
         }
       } catch (e) {
@@ -1137,12 +1181,13 @@ export class TourGuideManagementPage implements OnInit {
         } as TourGuide;
       }
 
-      alert('Assignments saved successfully!');
+      this.applyFilters();
+      this.overlay.show('Assignments saved successfully!');
       this.closeAssignModal();
 
     } catch (err: any) {
       console.error('Error saving assignments:', err);
-      alert(`Failed to save assignments.\n${err?.message || err || 'Unknown Firestore error'}`);
+      this.overlay.show(`Failed to save assignments.\n${err?.message || err || 'Unknown Firestore error'}`, 'Error');
     } finally {
       this.isLoading = false;
     }
@@ -1199,10 +1244,10 @@ export class TourGuideManagementPage implements OnInit {
   }
 
   async scheduleTour() {
-    if (!this.selectedGuide)                               { alert('No guide selected.');                       return; }
-    if (!this.scheduleForm.destinationId)                  { alert('Please select a destination.');              return; }
-    if (!this.scheduleForm.tourDate)                       { alert('Please select a tour date.');                return; }
-    if (this.scheduleForm.selectedTouristIds.length === 0) { alert('Please select at least one tourist.');       return; }
+    if (!this.selectedGuide)                               { this.overlay.show('No guide selected.');                       return; }
+    if (!this.scheduleForm.destinationId)                  { this.overlay.show('Please select a destination.');              return; }
+    if (!this.scheduleForm.tourDate)                       { this.overlay.show('Please select a tour date.');                return; }
+    if (this.scheduleForm.selectedTouristIds.length === 0) { this.overlay.show('Please select at least one tourist.');       return; }
 
     const selectedTourists = this.scannedTourists.filter(t =>
       this.scheduleForm.selectedTouristIds.includes(t.id)
@@ -1240,11 +1285,11 @@ export class TourGuideManagementPage implements OnInit {
         createdAt:     new Date().toISOString(),
       });
       console.log('Created session with id:', docRef.id);
-      alert('Tour scheduled successfully! (id: ' + docRef.id + ')');
+      this.overlay.show('Tour scheduled successfully! (id: ' + docRef.id + ')');
       this.closeScheduleModal();
     } catch (err) {
       console.error('Error scheduling tour:', err);
-      alert('Failed to schedule tour. Please try again.');
+      this.overlay.show('Failed to schedule tour. Please try again.', 'Error');
     } finally {
       this.isLoading = false;
     }

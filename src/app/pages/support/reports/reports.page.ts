@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AdminLayoutComponent } from '../../../shared/components/admin-layout/admin-layout.component';
 import { AuthService } from '../../../services/auth.service';
 import { SupportService } from '../../../services/support.service';
+import { OverlayService } from '../../../services/overlay.service';
 
 @Component({
   selector: 'app-support-reports',
@@ -23,6 +24,7 @@ export class SupportReportsPage implements OnInit, OnDestroy {
   constructor(
     private support: SupportService,
     private authService: AuthService,
+    private overlay: OverlayService,
   ) {}
 
   ngOnInit() {
@@ -74,7 +76,7 @@ export class SupportReportsPage implements OnInit, OnDestroy {
   async setStatus(r: any, status: string) {
     this.closeMenu();
     try { this.isLoading = true; await this.support.updateReport(r.id, { status }); }
-    catch (err) { console.error(err); alert('Failed to update report'); }
+    catch (err) { console.error(err); this.overlay.show('Failed to update report', 'Error'); }
     finally { this.isLoading = false; }
   }
 
@@ -82,7 +84,7 @@ export class SupportReportsPage implements OnInit, OnDestroy {
     this.closeMenu();
     if (!confirm('Delete this report?')) return;
     try { this.isLoading = true; await this.support.deleteReport(r.id); }
-    catch (err) { console.error(err); alert('Failed to delete report'); }
+    catch (err) { console.error(err); this.overlay.show('Failed to delete report', 'Error'); }
     finally { this.isLoading = false; }
   }
 }

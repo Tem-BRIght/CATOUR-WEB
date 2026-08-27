@@ -668,7 +668,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
   setPermissions() {
     try {
       this.canReadFeedback   = this.authService.hasAccess({ table: 'feedback', action: 'read' }) !== false;
-      this.canDeleteFeedback = this.authService.isSuperAdmin();
+      this.canDeleteFeedback = this.authService.hasAccess({ table: 'feedback', action: 'delete' });
     } catch {
       this.canReadFeedback   = true;
       this.canDeleteFeedback = false;
