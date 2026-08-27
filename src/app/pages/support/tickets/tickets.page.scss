@@ -1,5 +1,207 @@
-.support-container { padding: 16px; }
-.tickets-table { width: 100%; border-collapse: collapse; }
-.tickets-table th, .tickets-table td { padding: 8px; border-bottom: 1px solid #e6e6e6; text-align: left; }
-.tickets-table .message { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tickets-table button { margin-right: 6px; }
+// ── Page shell ────────────────────────────────────────────────────────────
+.support-container {
+  padding: 24px;
+  overflow-x: auto; // scroll instead of wrapping the actions row on narrow screens
+}
+
+.support-container h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #111827;
+}
+
+// ── Table card ────────────────────────────────────────────────────────────
+.tickets-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.tickets-table thead {
+  background: #f9fafb;
+}
+
+.tickets-table th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+.tickets-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f0f1f3;
+  font-size: 14px;
+  color: #1f2937;
+  vertical-align: middle;
+}
+
+.tickets-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tickets-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.tickets-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.tickets-table .message {
+  max-width: 380px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #4b5563;
+}
+
+// ── Status column ─────────────────────────────────────────────────────────
+// Color-coded per the *viewing* admin's relationship to the ticket
+// (see statusLabel()/statusClass() in tickets.page.ts):
+//   Open        → gray      (unclaimed)
+//   Assigned    → blue      (this admin owns it)
+//   In-Progress → amber     (another admin owns it)
+//   Resolved    → green
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.status-pill--open        { background: #f3f4f6; color: #4b5563; border-color: #e5e7eb; }
+.status-pill--assigned    { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.status-pill--in-progress { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.status-pill--resolved    { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+
+.unread-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+// ── Actions column ────────────────────────────────────────────────────────
+.tickets-table th:last-child,
+.tickets-table td:last-child {
+  text-align: right;
+}
+
+.tickets-table td:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tickets-table td:last-child a {
+  box-sizing: border-box;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+
+  &:hover { background: #dbeafe; }
+}
+
+// "…" kebab menu — anchors its panel under the trigger button.
+.actions-menu {
+  position: relative;
+}
+
+.actions-menu-trigger {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 700;
+  color: #4b5563;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover { background: #f3f4f6; border-color: #9ca3af; }
+}
+
+.actions-menu-panel {
+  position: fixed;
+  z-index: 2000;
+
+  /* Restrict height and enable scrolling */
+  max-height: 160px;
+  overflow-y: auto;
+  
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(16, 24, 40, 0.12);
+  scrollbar-width: thin;
+
+  button {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    color: #1f2937;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover { background: #f3f4f6; }
+
+    &.danger {
+      color: #dc2626;
+      &:hover { background: #fef2f2; }
+    }
+  }
+}

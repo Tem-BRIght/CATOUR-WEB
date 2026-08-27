@@ -388,10 +388,6 @@
                 <span class="metadata-value">{{ selectedGuideFeedback.guideName }}</span>
               </div>
               <div class="metadata-item">
-                <span class="metadata-label">Destination:</span>
-                <span class="metadata-value">{{ selectedGuideFeedback.destinationName }}</span>
-              </div>
-              <div class="metadata-item">
                 <span class="metadata-label">Submitted:</span>
                 <span class="metadata-value">{{ selectedGuideFeedback.date }}</span>
               </div>
@@ -450,6 +446,18 @@
             <div *ngIf="selectedFeedback.comment" class="comment-section">
               <div class="comment-label">Full Review</div>
               <div class="comment-box">"{{ selectedFeedback.comment }}"</div>
+            </div>
+
+            <!-- Replies from the tourist in the review thread -->
+            <div *ngIf="selectedFeedback.replies.length > 0" class="comment-section replies-section">
+              <div class="comment-label">Tourist Replies</div>
+              <div *ngFor="let reply of selectedFeedback.replies" class="reply-box">
+                <div class="reply-header">
+                  <strong>{{ reply.authorName }}</strong>
+                  <span *ngIf="reply.createdAt">{{ reply.createdAt }}</span>
+                </div>
+                <div class="comment-box">"{{ reply.text }}"</div>
+              </div>
             </div>
 
             <!-- Photos -->

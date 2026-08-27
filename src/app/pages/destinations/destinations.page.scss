@@ -408,12 +408,39 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 8px 10px;
   border-bottom: 1px solid #edf1f5;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  color: #2c3e50;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .tour-type-destination-option:last-child { border-bottom: 0; }
-.tour-type-destination-option input { accent-color: #3498db; }
+.tour-type-destination-option:hover,
+.tour-type-destination-option.selected { background: #edf5ff; }
+
+.tour-type-destination-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid #b9c9d9;
+  border-radius: 4px;
+  background: #fff;
+  color: #256da5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tour-type-destination-order.empty { color: transparent; }
 .tour-type-places { margin: 5px 0 0; color: #496b8b; font-size: 12px; }
 .modal-header h3, .confirm-modal h3 { margin: 0; color: #1f2a37; }
 .modal-close { border: 0; background: transparent; color: #64748b; font-size: 1.6rem; cursor: pointer; }

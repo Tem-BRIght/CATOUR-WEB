@@ -429,8 +429,27 @@ tr:hover {
 }
 
 .session-id {
-  font-weight: 600;
+  font-weight: 300;
+  font-size: 13px;
   color: #3498db;
+}
+
+.joined-tourists {
+  min-width: 150px;
+  max-width: 260px;
+}
+
+.joined-tourists span {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.joined-tourists small {
+  display: block;
+  margin-top: 3px;
+  color: #7f8c8d;
+  font-size: 11px;
 }
 
 /* STATUS BADGES */
@@ -445,6 +464,11 @@ tr:hover {
 .status-badge.ongoing {
   background: #e1f0fa;
   color: #3498db;
+}
+
+.status-badge.overtime {
+  background: #fff4d6;
+  color: #b7791f;
 }
 
 .status-badge.completed {

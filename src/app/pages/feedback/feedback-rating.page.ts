@@ -52,6 +52,14 @@ interface Feedback {
   duration?: string;
   visitDate?: string;
   photos?: string[];   // base64 image strings from 'photos' field
+  replies: FeedbackReply[];
+}
+
+interface FeedbackReply {
+  authorName: string;
+  text: string;
+  createdAt?: string;
+  isVenue?: boolean;
 }
 
 interface PopularSpot {
@@ -387,6 +395,14 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
       duration:    data['duration']   || '',
       visitDate:   data['visitDate']  || '',
       photos,
+      replies: Array.isArray(data['replies'])
+        ? data['replies'].filter((reply: any) => reply && reply['isVenue'] !== true).map((reply: any) => ({
+            authorName: reply['authorName'] || 'Tourist',
+            text:       reply['text'] || reply['reply'] || '',
+            createdAt:  reply['createdAt'] || '',
+            isVenue:    reply['isVenue'] === true,
+          })).filter((reply: FeedbackReply) => reply.text)
+        : [],
     };
   }
   // ── Tour Guide Feedback: real-time listener on top-level 'feedback' ───────

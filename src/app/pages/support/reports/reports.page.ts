@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminLayoutComponent } from '../../../shared/components/admin-layout/admin-layout.component';
@@ -16,6 +16,8 @@ export class SupportReportsPage implements OnInit, OnDestroy {
   isSuperAdmin = false;
   reports: any[] = [];
   isLoading = false;
+  openMenuId: string | null = null;
+  menuCoords = { top: 0, left: 0 };
   private unsub: (() => void) | null = null;
 
   constructor(
@@ -40,13 +42,44 @@ export class SupportReportsPage implements OnInit, OnDestroy {
     return null;
   }
 
+  toggleMenu(reportId: string, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.openMenuId === reportId) {
+      this.closeMenu();
+      return;
+    }
+
+    this.openMenuId = reportId;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const menuHeight = 125;
+    const menuWidth = 150;
+    let top = rect.bottom + 4;
+    let left = rect.right - menuWidth;
+
+    if (rect.bottom + menuHeight > window.innerHeight) {
+      top = rect.top - menuHeight - 4;
+    }
+
+    this.menuCoords = {
+      top: Math.max(4, Math.min(top, window.innerHeight - menuHeight - 4)),
+      left: Math.max(4, Math.min(left, window.innerWidth - menuWidth - 4)),
+    };
+  }
+
+  closeMenu(): void { this.openMenuId = null; }
+
+  @HostListener('document:click')
+  onDocumentClick(): void { this.closeMenu(); }
+
   async setStatus(r: any, status: string) {
+    this.closeMenu();
     try { this.isLoading = true; await this.support.updateReport(r.id, { status }); }
     catch (err) { console.error(err); alert('Failed to update report'); }
     finally { this.isLoading = false; }
   }
 
   async deleteReport(r: any) {
+    this.closeMenu();
     if (!confirm('Delete this report?')) return;
     try { this.isLoading = true; await this.support.deleteReport(r.id); }
     catch (err) { console.error(err); alert('Failed to delete report'); }

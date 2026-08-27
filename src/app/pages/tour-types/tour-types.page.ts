@@ -78,7 +78,7 @@ export class TourTypesPage implements OnInit {
       const snapshot = await getDocs(collection(this.db, this.TOUR_TYPES_COLL));
       this.allTourTypes = snapshot.docs.map((docSnap) => {
         const data = docSnap.data();
-        const destinations = Array.isArray(data['destinations']) ? data['destinations'] as string[] : [];
+        const destinations = this.normalizeDestinationOrder(data['destinations'] ?? data['destinationIds']);
         return {
           id: docSnap.id,
           name: String(data['name'] || 'Untitled Tour Type'),
@@ -175,8 +175,8 @@ export class TourTypesPage implements OnInit {
   }
 
   toggleDestination(destinationId: string): void {
-    const exists = this.form.destinations.includes(destinationId);
-    if (exists) {
+    const currentIndex = this.form.destinations.indexOf(destinationId);
+    if (currentIndex >= 0) {
       this.form.destinations = this.form.destinations.filter((id) => id !== destinationId);
       return;
     }
@@ -186,6 +186,18 @@ export class TourTypesPage implements OnInit {
 
   isDestinationSelected(destinationId: string): boolean {
     return this.form.destinations.includes(destinationId);
+  }
+
+  getDestinationOrder(destinationId: string): number | null {
+    const index = this.form.destinations.indexOf(destinationId);
+    return index >= 0 ? index + 1 : null;
+  }
+
+  private normalizeDestinationOrder(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value
+      .map((id) => String(id).trim())
+      .filter((id, index, ids) => !!id && ids.indexOf(id) === index);
   }
 
   async saveTourType(): Promise<void> {
@@ -199,7 +211,8 @@ export class TourTypesPage implements OnInit {
       const payload = {
         name: this.form.name.trim(),
         description: this.form.description.trim(),
-        destinations: [...new Set(this.form.destinations)],
+        // Array order is the tour route: index 0 is the first map stop.
+        destinations: this.normalizeDestinationOrder(this.form.destinations),
         updatedAt: new Date().toISOString(),
       };
 

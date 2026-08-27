@@ -20,7 +20,7 @@
         [searchPlaceholder]="'Enter name...'"
         [searchText]="filterName"
         [showStatusFilter]="true"
-        [statusOptions]="['All', 'On-going', 'Completed', 'Cancelled']"
+        [statusOptions]="['All', 'On-going', 'Overtime', 'Completed', 'Cancelled']"
         [selectedStatus]="filterStatus"
         (searchChange)="onFilterNameChange($event)"
         (statusChange)="onFilterStatusChange($event)"
@@ -37,7 +37,7 @@
                 <th>Tour Guide</th>
                 <th>Tour Date</th>
                 <th>Time</th>
-                <th class="text-center">Tourists</th>
+                <th>Tourists</th>
                 <th>Status</th>
                 <th class="text-center">Actions</th>
               </tr>
@@ -57,10 +57,13 @@
                     {{ session.duration || 'End time: ' + (formatTime(session.endTime) || '—') }}
                   </small>
                 </td>
-                <td class="text-center">{{ session.tourists }}</td>
+                <td class="joined-tourists">
+                  <span>{{ session.tourists }} joined</span>
+                </td>
                 <td>
                   <span class="status-badge"
                         [class.ongoing]="session.status === 'On-going'"
+                        [class.overtime]="session.status === 'Overtime'"
                         [class.completed]="session.status === 'Completed'"
                         [class.cancelled]="session.status === 'Cancelled'">
                     {{ session.status }}
@@ -104,7 +107,6 @@
           <table>
             <thead>
               <tr>
-                <th>Session ID</th>
                 <th>Guide</th>
                 <th>Tour Type</th>
                 <th>Date</th>
@@ -116,7 +118,6 @@
             </thead>
             <tbody>
               <tr *ngFor="let slot of availableSlots">
-                <td><span class="session-id">{{ slot.sessionId || '—' }}</span></td>
                 <td>{{ slot.guideName }}</td>
                 <td>{{ slot.tourTypeNames }}</td>
                 <td>{{ slot.date | date:'MMM d, y' }}</td>
@@ -139,12 +140,12 @@
           <div class="modal-body" *ngIf="selectedTourist">
             <div class="session-summary">
               <div class="summary-item">
-                <span class="summary-label">Tourist Name</span>
-                <span class="summary-value">{{ getSelectedTouristNames() }}</span>
+                <span class="summary-label">Tour Type</span>
+                <span class="summary-value">{{ selectedTourist.tourTypeName }}</span>
               </div>
               <div class="summary-item">
-                <span class="summary-label">Destination</span>
-                <span class="summary-value">{{ selectedTourist.destination }}</span>
+                <span class="summary-label">Destinations</span>
+                <span class="summary-value">{{ selectedTourist.destinations }}</span>
               </div>
               <div class="summary-item">
                 <span class="summary-label">Tour Date</span>

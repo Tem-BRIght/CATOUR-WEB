@@ -26,6 +26,7 @@
     "@capacitor/core": "8.5.0",
     "@capacitor/haptics": "8.0.2",
     "@capacitor/keyboard": "8.0.5",
+    "@capacitor/push-notifications": "^8.1.2",
     "@capacitor/status-bar": "8.0.3",
     "@googlemaps/js-api-loader": "^1.16.8",
     "@ionic/angular": "^8.0.0",

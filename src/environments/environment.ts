@@ -14,6 +14,7 @@ export const environment = {
     appId: '1:53598789861:web:bcae5bc7423a56de49b40c',
     measurementId: 'G-KZT8FJM8LD'
   },
+  firebaseVapidKey: 'BJc9k3fYRb6e4_2BF9BhWW3SsQtqG8sYkuC2rz9GSRuF97-n0ejLRTHpJXWASyELCwhhkx9HuBb6nX0iRLdyP4c',
   googleMapsApiKey: 'AIzaSyApkLY9eJfdS05umfxuD47O1crRS4oRpeg',
   apiUrl: 'http://localhost:5000'
 };

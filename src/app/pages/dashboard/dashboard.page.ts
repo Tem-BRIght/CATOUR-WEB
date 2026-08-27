@@ -1381,24 +1381,19 @@ this.updateCurrentSeasonBadge();
     // destinations and visitorGrowth are combined into a single subscription
     // so teardown and error handling are unified.
     const users$ = this.firebaseService.listenToData('users');
-    // Keep two visit streams: full collection for seasonal/average/monthly
-    // calculations, and a today-limited stream for peak-hours and realtime
-    // dashboard numbers.
+    // Use one visit stream. Visit records are written with scannedAt by the
+    // app, so a Firestore query restricted to createdAt misses current scans.
     const visitsAll$ = this.firebaseService.listenToData('visits');
-    const start = new Date();
-    start.setHours(0,0,0,0);
-    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-    const visitsToday$ = this.firebaseService.listenToCollectionWithDateRange('visits', 'createdAt', start, end);
     const guides$ = this.firebaseService.listenToData('tourGuides');
     const sessions$ = this.firebaseService.listenToData('sessions');
     const bookings$ = this.firebaseService.listenToData('bookings');
     const destinations$ = this.firebaseService.listenToData('destinations');
     const visitorGrowth$ = this.firebaseService.listenToData('visitorGrowth');
 
-    combineLatest([users$, visitsAll$, visitsToday$, guides$, sessions$, bookings$, destinations$, visitorGrowth$])
+    combineLatest([users$, visitsAll$, guides$, sessions$, bookings$, destinations$, visitorGrowth$])
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: ([users, visitsAll, visitsToday, guides, sessions, bookings, destinations, visitorGrowth]: any[]) => {
+        next: ([users, visitsAll, guides, sessions, bookings, destinations, visitorGrowth]: any[]) => {
           // --- users
           this.rawUsersForActivity = users ? Object.values(users).filter((u: any) => this.isTouristUserRecord(u)) : [];
           this.recalcActiveUsers();
@@ -1410,9 +1405,17 @@ this.updateCurrentSeasonBadge();
           const visitDocsAll: any[] = visitsAll
             ? Object.entries(visitsAll).map(([id, doc]: [string, any]) => ({ id, ...doc }))
             : [];
-          const visitDocsToday: any[] = visitsToday
-            ? Object.entries(visitsToday).map(([id, doc]: [string, any]) => ({ id, ...doc }))
-            : [];
+          const now = new Date();
+          const visitDocsToday = visitDocsAll.filter(visit => {
+            const date = this.parseVisitDate(
+              visit.scannedAt ?? visit.timestamp ?? visit.createdAt ??
+              visit.scanTime ?? visit.time ?? visit.visitDate ?? null
+            );
+            return date !== null &&
+              date.getFullYear() === now.getFullYear() &&
+              date.getMonth() === now.getMonth() &&
+              date.getDate() === now.getDate();
+          });
 
           const uniqueVisitorDays = new Set<string>();
           const destinationVisitorDays = new Map<string, Set<string>>();

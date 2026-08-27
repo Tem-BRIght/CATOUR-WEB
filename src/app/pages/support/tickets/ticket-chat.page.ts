@@ -71,7 +71,6 @@ export class TicketChatPage implements OnInit, OnDestroy {
       this.draft = '';
     } catch (err) {
       console.error('Failed to send support message', err);
-      alert('This ticket is assigned to another admin or could not be updated.');
     } finally {
       this.isSending = false;
     }

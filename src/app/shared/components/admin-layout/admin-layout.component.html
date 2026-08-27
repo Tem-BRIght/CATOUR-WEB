@@ -16,7 +16,12 @@
           routerLinkActive="active"
           [routerLinkActiveOptions]="{ exact: item.route === '/dashboard' }"
         >
-          {{ item.label }}
+          <span>{{ item.label }}</span>
+          <span
+            *ngIf="item.route === '/support/tickets' && unreadSupportCount > 0"
+            class="nav-unread-badge"
+            aria-label="Unread support tickets"
+          >{{ unreadSupportCount > 99 ? '99+' : unreadSupportCount }}</span>
         </a>
       </li>
       <li class="logout-item">

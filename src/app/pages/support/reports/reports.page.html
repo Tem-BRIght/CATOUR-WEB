@@ -27,9 +27,25 @@
           <td>{{ createdAtDate(r.createdAt) | date:'medium' }}</td>
           <td>{{ r.status || 'new' }}</td>
           <td>
-            <button (click)="setStatus(r, 'in-progress')">In-Progress</button>
-            <button (click)="setStatus(r, 'resolved')">Mark Resolved</button>
-            <button (click)="deleteReport(r)">Delete</button>
+            <div class="actions-menu" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="actions-menu-trigger"
+                aria-label="More actions"
+                (click)="toggleMenu(r.id, $event)"
+              >⋯</button>
+
+              <div
+                class="actions-menu-panel"
+                *ngIf="openMenuId === r.id"
+                [style.top.px]="menuCoords.top"
+                [style.left.px]="menuCoords.left"
+              >
+                <button type="button" (click)="setStatus(r, 'in-progress')">In-Progress</button>
+                <button type="button" (click)="setStatus(r, 'resolved')">Mark Resolved</button>
+                <button type="button" class="danger" (click)="deleteReport(r)">Delete</button>
+              </div>
+            </div>
           </td>
         </tr>
       </tbody>

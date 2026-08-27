@@ -201,6 +201,24 @@ export class DestinationsPage implements OnInit {
           destinations: Array.isArray(tourType.data()['destinations']) ? tourType.data()['destinations'] : [],
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
+
+      // Keep the destination view correct even for older records that only
+      // stored the assignment on tourTypes/{id}.destinations.
+      const typeIdsByDestination = new Map<string, string[]>();
+      this.allTourTypes.forEach((type) => {
+        (type.destinations || []).forEach((destinationId) => {
+          const ids = typeIdsByDestination.get(destinationId) || [];
+          if (!ids.includes(type.id)) ids.push(type.id);
+          typeIdsByDestination.set(destinationId, ids);
+        });
+      });
+      this.allDestinations = this.allDestinations.map((destination) => ({
+        ...destination,
+        tourTypeIds: Array.from(new Set([
+          ...(destination.tourTypeIds || []),
+          ...(typeIdsByDestination.get(destination.id) || []),
+        ])),
+      }));
     } catch (error) {
       console.error('[DestinationsPage] Failed to load tour types:', error);
       this.allTourTypes = [];
@@ -238,6 +256,11 @@ export class DestinationsPage implements OnInit {
 
   isTourTypeDestinationSelected(destinationId: string): boolean {
     return this.tourTypeDestinationIds.includes(destinationId);
+  }
+
+  getTourTypeDestinationOrder(destinationId: string): number | null {
+    const index = this.tourTypeDestinationIds.indexOf(destinationId);
+    return index >= 0 ? index + 1 : null;
   }
 
   async saveTourType(): Promise<void> {
@@ -292,6 +315,13 @@ export class DestinationsPage implements OnInit {
     this.isSaving = true;
     try {
       await deleteDoc(doc(this.db, 'tourTypes', type.id));
+      await Promise.all(this.allDestinations.map((destination) => {
+        const tourTypeIds = (destination.tourTypeIds || []).filter((id) => id !== type.id);
+        return updateDoc(doc(this.db, 'destinations', destination.id), {
+          tourTypeIds,
+          updatedAt: new Date().toISOString(),
+        });
+      }));
       await this.loadTourTypes();
     } catch (error) {
       console.error('[DestinationsPage] Failed to delete tour type:', error);
@@ -342,6 +372,10 @@ export class DestinationsPage implements OnInit {
 
   getTourTypeNames(ids: string[] = []): string[] {
     return ids.map((id) => this.allTourTypes.find((type) => type.id === id)?.name || id);
+  }
+
+  getDestinationNames(ids: string[] = []): string[] {
+    return ids.map((id) => this.allDestinations.find((destination) => destination.id === id)?.name || id);
   }
 
   onImageSelected(event: Event): void {

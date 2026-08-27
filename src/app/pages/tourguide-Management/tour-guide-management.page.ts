@@ -89,8 +89,7 @@ interface ScannedTourist {
 
 function buildTempPassword(lastName: string, age: string | number): string {
   const namePart = (lastName || 'Guide').replace(/\s+/g, '');
-  const agePart  = String(age || '00');
-  const raw      = `${namePart}${agePart}`;
+  const raw = `${namePart}${age ?? ''}`;
   return raw.length >= 6 ? raw : raw.padEnd(6, '0');
 }
 
@@ -641,6 +640,26 @@ export class TourGuideManagementPage implements OnInit {
         this.guideForm.lastName,
         this.guideForm.age,
       );
+    }
+  }
+
+  updateAgeFromBirthdate() {
+    const value = this.guideForm.birthdate;
+    if (!value) return;
+
+    const birthdate = new Date(value);
+    if (Number.isNaN(birthdate.getTime())) return;
+
+    const today = new Date();
+    let age = today.getFullYear() - birthdate.getFullYear();
+    const birthdayHasNotPassed =
+      today.getMonth() < birthdate.getMonth() ||
+      (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate());
+
+    if (birthdayHasNotPassed) age--;
+    if (age >= 0) {
+      this.guideForm.age = age;
+      this.refreshTempPassword();
     }
   }
 

@@ -14,15 +14,16 @@
     </div>
 
     <main class="messages" aria-live="polite">
-      <div *ngFor="let message of messages" class="message" [class.admin-message]="message.senderRole === 'admin'">
-        <p>{{ message.text }}</p>
-        <time>{{ messageDate(message.createdAt) | date:'short' }}</time>
-      </div>
+        <div *ngFor="let message of messages" class="message" [class.admin-message]="message.senderRole === 'admin'">
+          <span class="message-sender">{{ message.senderRole === 'admin' ? 'You' : (ticket.userName || 'Tourist') }}</span>
+          <p>{{ message.text }}</p>
+          <time>{{ messageDate(message.createdAt) | date:'medium' }}</time>
+        </div>
     </main>
 
     <form class="composer" (ngSubmit)="send()">
-      <textarea name="draft" [(ngModel)]="draft" [disabled]="readOnly || isSending" maxlength="4000" placeholder="Write a reply..."></textarea>
-      <button type="submit" [disabled]="readOnly || isSending || !draft.trim()">Send</button>
+        <textarea name="draft" [(ngModel)]="draft" [disabled]="readOnly || isSending" maxlength="4000" placeholder="Write a reply..."></textarea>
+        <button type="submit" [disabled]="readOnly || isSending || !draft.trim()">Send</button>
     </form>
   </div>
   <ng-template #missing><p class="missing">Ticket not found.</p></ng-template>

@@ -23,10 +23,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isOwner(uid) {
-      return isSignedIn() && request.auth.uid == uid;
-    }
-
     function isSessionParticipant(data) {
       return isSignedIn() && (
         data.guideId == request.auth.uid ||
@@ -77,8 +73,18 @@ service cloud.firestore {
 
     match /destinations/{destinationId}/reviews/{reviewId} {
       allow read: if true;
-      allow create, update: if isOwner(reviewId) &&
+      allow create: if isOwner(reviewId) &&
         request.resource.data.userId == request.auth.uid && request.resource.data.destinationId == destinationId;
+      allow update: if isOwner(reviewId) &&
+        request.resource.data.userId == request.auth.uid && request.resource.data.destinationId == destinationId;
+      allow update: if isSignedIn() &&
+        resource.data.allowVenueReply == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies']) &&
+        request.resource.data.replies is list &&
+        ((!('replies' in resource.data) && request.resource.data.replies.size() == 1) ||
+         (resource.data.replies is list &&
+          request.resource.data.replies.size() == resource.data.replies.size() + 1)) &&
+        request.resource.data.replies[request.resource.data.replies.size() - 1].userId == request.auth.uid;
       allow delete: if isOwner(reviewId);
     }
 
@@ -199,10 +205,18 @@ service cloud.firestore {
     match /supportTickets/{ticketId} {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow read: if isAdmin() || isOwner(resource.data.userId);
-      allow update: if isAdmin() || (isOwner(resource.data.userId) &&
+      allow update: if (isAdmin() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'lastMessage', 'lastMessageAt', 'unreadByUser', 'status'
-        ]));
+          'assignedAdminId', 'assignedAdminName', 'lastMessage', 'lastMessageAt',
+          'lastMessageBySenderRole', 'unreadByAdmin', 'unreadByUser', 'status'
+        ]) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignedAdminId', 'assignedAdminName']) ||
+         (resource.data.assignedAdminId == null && request.resource.data.assignedAdminId == request.auth.uid) ||
+         (resource.data.assignedAdminId == request.auth.uid && request.resource.data.assignedAdminId == resource.data.assignedAdminId))) ||
+        (isOwner(resource.data.userId) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+           'lastMessage', 'lastMessageAt', 'lastMessageBySenderRole', 'unreadByUser', 'status'
+         ]));
       allow delete: if isSuperAdmin() || isOwner(resource.data.userId);
 
       match /messages/{messageId} {
@@ -236,9 +250,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
   }
-}
-rules_version = '2';
-service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() {
       return request.auth != null;

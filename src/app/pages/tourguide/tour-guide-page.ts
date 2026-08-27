@@ -41,12 +41,14 @@ interface Session {
   email: string;
   guideName: string;
   destination: string;
+  destinations: string;
+  tourTypeName: string;
   tourDate: string;
   startTime: string;
   endTime: string;
   duration: string;
   tourists: number;
-  status: 'On-going' | 'Completed' | 'Cancelled';
+  status: 'On-going' | 'Overtime' | 'Completed' | 'Cancelled';
   rawStatus?: 'pending' | 'active' | 'ended' | 'Cancelled';
   cancelReason?: string;
   touristList?: Tourist[];
@@ -56,6 +58,8 @@ interface Session {
 interface TouristInfo {
   name: string;
   email: string;
+  tourTypeName: string;
+  destinations: string;
   destination: string;
   tourDate: string;
   guideName: string;
@@ -126,6 +130,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
   };
 
   private SessionSub?: Subscription;
+  private statusRefreshInterval?: ReturnType<typeof setInterval>;
   private db: any; // Firestore instance
 
   // ─── Collection path in Firestore ─────────────────────────────────────────
@@ -149,6 +154,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.resetFilters();
     this.loadSession();
     this.loadAvailableSlots(); // NEW
+    this.statusRefreshInterval = setInterval(() => this.refreshSessionStatuses(), 60_000);
   }
 
   ionViewWillEnter() {
@@ -159,6 +165,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.SessionSub?.unsubscribe();
+    if (this.statusRefreshInterval) clearInterval(this.statusRefreshInterval);
   }
 
   // ─── Firestore ─────────────────────────────────────────────────────────────
@@ -192,7 +199,8 @@ export class TourGuidePage implements OnInit, OnDestroy {
             this.allSession = Object.keys(data).map((key) => {
               const raw = data[key];
               return this.mapSession({ ...raw, id: key }, reviewedKeys);
-            }).sort((a, b) => this.compareSession(a, b));
+            })
+              .sort((a, b) => this.compareSession(a, b));
           }
 
           this.applyFilters();
@@ -230,6 +238,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
       ?? (raw.startTime
         ? new Date(raw.startTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
         : '');
+    const destinations = this.formatDestinationNames(
+      raw.destinations ?? raw.destinationNames ?? raw.itinerary ?? raw.destinationName ?? raw.destination
+    );
 
     return {
       id:          raw.id          ?? '',
@@ -237,18 +248,31 @@ export class TourGuidePage implements OnInit, OnDestroy {
       touristName: raw.touristName ?? raw.name ?? touristEntries[0]?.name ?? '',
       email:       raw.email       ?? touristEntries[0]?.email ?? '',
       guideName:   raw.guideName   ?? '',
-      destination: raw.destination ?? raw.destinationName ?? '',
+      destination: destinations,
+      destinations,
+      tourTypeName: raw.tourTypeName ?? raw.tourType ?? '',
       tourDate,
         startTime:    raw.startTime ?? '',
         endTime:      raw.endTime ?? '',
         duration:     this.formatDuration(raw.startTime, raw.endTime),
       tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
-      status:      this.mapSessionStatus(raw.status),
+      status:      this.mapSessionStatus(raw.status, raw.endTime),
       rawStatus:   raw.status,
       cancelReason: raw.cancelReason ?? '',
       touristList: touristEntries,
       createdAt:   raw.createdAt ?? ''
     };
+  }
+
+  private formatDestinationNames(value: unknown): string {
+    const values = Array.isArray(value) ? value : [value];
+    const names = values
+      .map((item: any) => typeof item === 'object' && item !== null
+        ? item.name ?? item.title ?? item.destinationName ?? item.id
+        : item)
+      .map((item) => String(item ?? '').trim())
+      .filter(Boolean);
+    return [...new Set(names)].join(', ');
   }
 
   /**
@@ -259,10 +283,25 @@ export class TourGuidePage implements OnInit, OnDestroy {
    * must be translated — otherwise the status text shows the raw lowercase
    * value and the colored badge/filter never match anything.
    */
-  private mapSessionStatus(raw: string | undefined): 'On-going' | 'Completed' | 'Cancelled' {
+  private mapSessionStatus(raw: string | undefined, endTime?: string): 'On-going' | 'Overtime' | 'Completed' | 'Cancelled' {
     if (raw === 'Cancelled') return 'Cancelled';
     if (raw === 'ended') return 'Completed';
+    const endMs = endTime ? new Date(endTime).getTime() : NaN;
+    if (Number.isFinite(endMs)) {
+      const elapsed = Date.now() - endMs;
+      if (elapsed >= 2 * 60 * 60 * 1000) return 'Cancelled';
+      if (elapsed > 0) return 'Overtime';
+    }
     return 'On-going'; // 'pending' | 'active' | anything else/missing
+  }
+
+  private refreshSessionStatuses(): void {
+    if (!this.allSession.length) return;
+    this.allSession = this.allSession.map((session) => ({
+      ...session,
+      status: this.mapSessionStatus(session.rawStatus, session.endTime),
+    }));
+    this.applyFilters();
   }
 
   private compareSession(a: Session, b: Session): number {
@@ -314,6 +353,8 @@ export class TourGuidePage implements OnInit, OnDestroy {
                 new Date(item.startTime).getTime() === slotStart
               );
 
+              if (slotSession) return;
+
               slots.push({
                 guideId,
                 guideName: `${guide.firstName || ''} ${guide.lastName || ''}`.trim() || 'Unknown Guide',
@@ -326,8 +367,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
                 sessionCount: session,
                 availableSpots: max - session,
                 slotIndex: index,
-                sessionId: slotSession?.id,
-                joinedTourists: slotSession?.touristList?.length || 0,
+                joinedTourists: 0,
               });
             }
           }
@@ -465,6 +505,8 @@ export class TourGuidePage implements OnInit, OnDestroy {
     this.selectedTourist = {
       name: visibleNames[0] || session.touristName || 'Tourist',
       email: session.email,
+      tourTypeName: session.tourTypeName || '—',
+      destinations: session.destinations || session.destination || '—',
       destination: session.destination,
       tourDate: session.tourDate,
       guideName: session.guideName,
@@ -484,6 +526,13 @@ export class TourGuidePage implements OnInit, OnDestroy {
       .filter((name): name is string => !!name && name.trim().length > 0);
 
     return names.length > 0 ? names.join(', ') : this.selectedTourist.name || '—';
+  }
+
+  getSessionTouristNames(session: Session): string {
+    const names = (session.touristList ?? [])
+      .map((tourist) => tourist.name)
+      .filter((name): name is string => !!name && name.trim().length > 0);
+    return names.length > 0 ? names.join(', ') : session.touristName || '—';
   }
 
   closeModal() {

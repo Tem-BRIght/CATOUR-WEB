@@ -18,14 +18,32 @@
           <td>{{ t.userName || t.userEmail || 'Unknown' }}</td>
           <td class="message">{{ t.message || t.details || '' }}</td>
           <td>{{ createdAtDate(t.createdAt) | date:'medium' }}</td>
-          <td>{{ t.status || 'new' }}</td>
+          <td>
+            <span class="status-pill" [ngClass]="statusClass(t)">{{ statusLabel(t) }}</span>
+            <span *ngIf="t.unreadByAdmin" class="unread-badge">Unread</span>
+          </td>
           <td>
             <a [routerLink]="['/support/tickets', t.id, 'chat']">Open chat</a>
-            <span *ngIf="t.unreadByAdmin" class="unread-badge">Unread</span>
-            <span *ngIf="t.assignedAdminId" class="assignment-badge">Assigned</span>
-            <button (click)="setStatus(t, 'in-progress')">In-Progress</button>
-            <button (click)="setStatus(t, 'resolved')">Mark Resolved</button>
-            <button (click)="deleteTicket(t)">Delete</button>
+
+            <div class="actions-menu" (click)="$event.stopPropagation()">
+              <button
+                type="button"
+                class="actions-menu-trigger"
+                aria-label="More actions"
+                (click)="toggleMenu(t.id, $event)"
+              >⋯</button>
+
+              <div
+                class="actions-menu-panel"
+                *ngIf="openMenuId === t.id"
+                [style.top.px]="menuCoords.top"
+                [style.left.px]="menuCoords.left"
+              >
+                <button type="button" (click)="setStatus(t, 'in-progress')">In-Progress</button>
+                <button type="button" (click)="setStatus(t, 'resolved')">Mark Resolved</button>
+                <button type="button" class="danger" (click)="deleteTicket(t)">Delete</button>
+              </div>
+            </div>
           </td>
         </tr>
       </tbody>

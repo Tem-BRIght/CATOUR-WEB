@@ -82,16 +82,17 @@
             <div class="form-group flex-1">
               <label for="guide-last-name">Last Name</label>
               <input id="guide-last-name" name="guideLastName" class="form-control" [(ngModel)]="guideForm.lastName" placeholder="Last name" (blur)="refreshTempPassword()">
+              
+              <label for="guide-birthdate"> Date of Birth</label>
+              <input id="guide-birthdate" name="guideBirthdate" class="form-control" type="date" [(ngModel)]="guideForm.birthdate" (change)="updateAgeFromBirthdate()" (blur)="refreshTempPassword()">
+
             </div>
             <div class="form-group flex-1">
               <label for="guide-first-name">First Name</label>
               <input id="guide-first-name" name="guideFirstName" class="form-control" [(ngModel)]="guideForm.firstName" placeholder="First name" (blur)="refreshTempPassword()">
-            </div>
-            <div class="form-group age-col">
-              <label for="guide-birthdate"> Date of Birth</label>
-              <input id="guide-birthdate" name="guideBirthdate" class="form-control" type="date" [(ngModel)]="guideForm.birthdate" (blur)="refreshTempPassword()">
               <label for="guide-age">Age</label>
               <input id="guide-age" name="guideAge" class="form-control age-input" type="number" min="18" [(ngModel)]="guideForm.age" (blur)="refreshTempPassword()">
+
             </div>
             
             <div class="form-group">

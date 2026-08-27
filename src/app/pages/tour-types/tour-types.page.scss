@@ -255,17 +255,45 @@ textarea.form-control {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 10px 12px;
   border-bottom: 1px solid #edf1f5;
   color: #2c3e50;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .destination-option:last-child {
   border-bottom: 0;
 }
 
-.destination-option input {
-  accent-color: #3498db;
+.destination-option:hover,
+.destination-option.selected {
+  background: #edf5ff;
+}
+
+.destination-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid #b9c9d9;
+  border-radius: 4px;
+  background: #fff;
+  color: #256da5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.destination-order.empty {
+  color: transparent;
 }
 
 .empty-box {

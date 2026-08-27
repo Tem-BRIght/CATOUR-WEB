@@ -212,6 +212,7 @@ export class FirebaseService {
       transaction.update(ticketRef, {
         lastMessage: text.trim(),
         lastMessageAt: serverTimestamp(),
+        lastMessageBySenderRole: 'admin',
         unreadByAdmin: false,
         unreadByUser: true,
       });

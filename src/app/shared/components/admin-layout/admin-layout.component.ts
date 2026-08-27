@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, Input } from '@angular/core';
+import { Component, HostListener, Input, OnDestroy, OnInit } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { SupportService } from '../../../services/support.service';
 
 @Component({
   selector: 'app-admin-layout',
@@ -9,11 +10,15 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
   templateUrl: './admin-layout.component.html',
   styleUrls: ['./admin-layout.component.scss']
 })
-export class AdminLayoutComponent {
+export class AdminLayoutComponent implements OnInit, OnDestroy {
   @Input() title = 'Admin';
   @Input() isSuperAdmin = false;
 
   sidebarOpen = false;
+  unreadSupportCount = 0;
+  private unsubscribeTickets: (() => void) | null = null;
+
+  constructor(private supportService: SupportService) {}
 
   navItems = [
     { label: 'Dashboard', route: '/dashboard' },
@@ -31,6 +36,17 @@ export class AdminLayoutComponent {
 
   get visibleNavItems() {
     return this.navItems.filter(item => !item.superOnly || this.isSuperAdmin);
+  }
+
+  ngOnInit(): void {
+    this.unsubscribeTickets = this.supportService.listenTickets((data: any) => {
+      const tickets = Array.isArray(data) ? data : Object.values(data || {});
+      this.unreadSupportCount = tickets.filter((ticket: any) => ticket.unreadByAdmin === true).length;
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.unsubscribeTickets?.();
   }
 
   toggleSidebar(): void { this.sidebarOpen = !this.sidebarOpen; }
