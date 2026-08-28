@@ -519,7 +519,7 @@ export class TourGuideManagementPage implements OnInit {
           city:               data['city']               || '',
           district:           data['district']           || '',
           barangay:           data['barangay']           || '',
-          address:            data['address']            || '',
+          address:            typeof data['address'] === 'string' ? data['address'] : (data['address']?.full || data['addressStructured']?.full || ''),
           assignedDestId:     data['assignedDestId']     || '',
           assignedDestName:   data['assignedDestName']   || '',
           availabilityStatus: data['availabilityStatus'] || 'Available',
@@ -798,28 +798,24 @@ export class TourGuideManagementPage implements OnInit {
         }
 
         await updateDoc(doc(this.db, this.GUIDES_COLL, this.guideForm.id), updatePayload);
-        await updateDoc(doc(this.db, this.USERS_COLL, this.guideForm.id), {
-          'name.firstname': this.guideForm.firstName.trim(),
-          'name.surname':   this.guideForm.lastName.trim(),
+        await setDoc(doc(this.db, this.USERS_COLL, this.guideForm.id), {
+          name: {
+            firstname: this.guideForm.firstName.trim(),
+            surname:   this.guideForm.lastName.trim(),
+          },
           birthdate:        this.guideForm.birthdate,
           age:              this.guideForm.age,
           gender:           this.guideForm.gender,
           contactNumber:    this.guideForm.phone,
           nationality:      this.guideForm.nationality,
-          address: {
-            full:     this.guideForm.address.trim(),
-            region:   this.guideForm.region,
-            city:     this.guideForm.city,
-            district: this.guideForm.district,
-            brgy:     this.guideForm.barangay,
-          },
+          address:          this.guideForm.address.trim(),
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
           availabilityStatus: this.guideForm.availabilityStatus,
           status:             this.guideForm.status,
           ...(this.guideForm.photoUrl ? { img: this.guideForm.photoUrl } : {}),
           updatedAt: new Date().toISOString(),
-        }).catch(() => { /* non-fatal */ });
+        }, { merge: true }).catch(() => { /* non-fatal */ });
 
         const idx = this.guides.findIndex(g => g.id === this.guideForm.id);
         if (idx !== -1) {

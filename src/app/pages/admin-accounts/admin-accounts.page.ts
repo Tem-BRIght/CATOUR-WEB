@@ -297,6 +297,18 @@ export class AdminAccountsPage implements OnInit {
           createdAt:   new Date().toISOString(),
         });
 
+        await setDoc(doc(this.db, 'users', credential.user.uid), {
+          name: {
+            firstname: this.adminForm.firstName.trim(),
+            surname:   this.adminForm.surname.trim(),
+            suffix:    '',
+          },
+          email:       this.adminForm.email.trim(),
+          role:        this.adminForm.role,
+          status:      this.adminForm.status,
+          createdAt:   new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
+
         await secondaryAuth.signOut();
 
         this.admins.unshift({
@@ -320,6 +332,16 @@ export class AdminAccountsPage implements OnInit {
           role:        this.adminForm.role,
           status:      this.adminForm.status,
         });
+
+        await setDoc(doc(this.db, 'users', this.selectedAdmin.id), {
+          name: {
+            firstname: this.adminForm.firstName.trim(),
+            surname:   this.adminForm.surname.trim(),
+          },
+          role:        this.adminForm.role,
+          status:      this.adminForm.status,
+          updatedAt:   new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
 
         const idx = this.admins.findIndex(a => a.id === this.selectedAdmin!.id);
         if (idx !== -1) {

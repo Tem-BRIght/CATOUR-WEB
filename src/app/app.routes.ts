@@ -44,11 +44,6 @@ export const routes: Routes = [
     canActivate: [AdminGuard]
   },
   {
-    path: 'tour-types',
-    loadComponent: () => import('./pages/tour-types/tour-types.page').then(m => m.TourTypesPage),
-    canActivate: [AdminGuard]
-  },
-  {
     path: 'tour-guides',
     loadComponent: () => import('./pages/tourguide-Management/tour-guide-management.page').then(m => m.TourGuideManagementPage),
     canActivate: [AdminGuard]

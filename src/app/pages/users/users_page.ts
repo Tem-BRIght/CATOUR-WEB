@@ -166,10 +166,10 @@ export class UsersPage implements OnInit {
         })
         .map(d => {
           const data = d.data();
-          // Prefer structured address when available, otherwise fall back to
-          // the legacy freeform `address` string.
-          const sourceAddress = data['addressStructured'] ?? data['address'];
-          const normalizedAddress = this.normalizeAddressValue(sourceAddress);
+          const address = typeof data['address'] === 'string'
+            ? data['address']
+            : (data['address']?.full || '');
+          const normalizedAddress = this.normalizeAddressValue(data['addressStructured'] ?? data['address']);
           return {
             id:                d.id,
             firstname:         data['name']?.firstname   ?? '',
@@ -177,7 +177,7 @@ export class UsersPage implements OnInit {
             suffix:            data['name']?.suffix      ?? '',
             nickname:          data['nickname']          ?? '',
             email:             data['email']             ?? '',
-            address:           typeof data['address'] === 'string' ? data['address'] : '',
+            address:           address,
             brgy:              normalizedAddress.brgy,
             city:              normalizedAddress.city,
             region:            normalizedAddress.region,
@@ -235,14 +235,11 @@ export class UsersPage implements OnInit {
 
   // ── Firestore: add ────────────────────────────────────────────────────────
   private async firestoreAdd(form: UserForm): Promise<void> {
-    const { brgy, city, region } = this.normalizeAddressValue(form.address);
     await addDoc(collection(this.db, 'users'), {
       name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
       nickname:          form.nickname,
       email:             form.email,
-      // Store both the freeform address string and the structured parts
       address:           form.address.trim(),
-      addressStructured: { brgy, city, region },
       gender:            form.gender,
       dateOfBirth:       form.dateOfBirth,
       nationality:       form.nationality,
@@ -256,14 +253,12 @@ export class UsersPage implements OnInit {
 
   // ── Firestore: update ─────────────────────────────────────────────────────
   private async firestoreUpdate(id: string, form: UserForm): Promise<void> {
-    const { brgy: uBrgy, city: uCity, region: uRegion } = this.normalizeAddressValue(form.address);
     await updateDoc(doc(this.db, 'users', id), {
       name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
       nickname:          form.nickname,
       email:             form.email,
       contactNumber:     deleteField(),
       address:           form.address.trim(),
-      addressStructured: { brgy: uBrgy, city: uCity, region: uRegion },
       gender:            form.gender,
       dateOfBirth:       form.dateOfBirth,
       nationality:       form.nationality,
@@ -361,6 +356,7 @@ export class UsersPage implements OnInit {
   }
 
   getAddress(user: UserAccount): string {
+    if (user.address && user.address.trim()) return user.address.trim();
     const parts = [user.brgy, user.city, user.region].filter(Boolean);
     return parts.length ? parts.join(', ') : '—';
   }
@@ -456,7 +452,7 @@ export class UsersPage implements OnInit {
       nickname:          user.nickname      ?? '',
       email:             user.email,
       password:          '',
-      address:           [normalizedAddress.brgy, normalizedAddress.city, normalizedAddress.region].filter(Boolean).join(', '),
+      address:           user.address || [normalizedAddress.brgy, normalizedAddress.city, normalizedAddress.region].filter(Boolean).join(', '),
       gender:            user.gender        ?? '',
       dateOfBirth:       user.dateOfBirth   ?? '',
       nationality:       user.nationality   ?? '',

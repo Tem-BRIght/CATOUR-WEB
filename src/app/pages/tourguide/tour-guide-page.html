@@ -57,7 +57,12 @@
                   </small>
                 </td>
                 <td class="joined-tourists">
-                  <span>{{ session.tourists }} joined</span>
+                  <span [title]="getSessionTouristStatuses(session)">
+                    {{ session.tourists }} joined
+                    <small *ngIf="session.touristList?.length" class="tourist-names-preview">
+                      — {{ getSessionTouristNames(session) }}
+                    </small>
+                  </span>
                 </td>
                 <td>
                   <span class="status-badge"
@@ -112,6 +117,7 @@
                 <th>Time</th>
                 <th class="text-center">Spots Left</th>
                 <th class="text-center">Joined</th>
+                <th class="text-center">Cancelled</th>
                 <th class="text-center">Actions</th>
               </tr>
             </thead>
@@ -122,13 +128,28 @@
                 <td>{{ slot.date | date:'MMM d, y' }}</td>
                 <td>{{ slot.startTime }} – {{ slot.endTime }}</td>
                 <td class="text-center">{{ slot.availableSpots }}</td>
-                <td class="text-center">{{ slot.joinedTourists }}</td>
+                <td class="text-center">
+                  <span [title]="slot.touristNames.join(', ') || 'No tourists joined'">
+                    {{ slot.joinedTourists }}
+                    <small *ngIf="slot.touristNames.length" class="tourist-names-preview">
+                      — {{ slot.touristNames.slice(0, 2).join(', ') }}{{ slot.touristNames.length > 2 ? '...' : '' }}
+                    </small>
+                  </span>
+                </td>
+                <td class="text-center">
+                  <span [title]="slot.cancelledNames.join(', ') || 'No cancellations'"
+                        [class.cancelled-count]="slot.cancelledUserIds.length > 0">
+                    {{ slot.cancelledUserIds.length }}
+                    <small *ngIf="slot.cancelledNames.length" class="tourist-names-preview">
+                      — {{ slot.cancelledNames.slice(0, 2).join(', ') }}{{ slot.cancelledNames.length > 2 ? '...' : '' }}
+                    </small>
+                  </span>
+                </td>
                 <td class="text-center actions-cell">
                   <button
                     class="action-link view"
                     type="button"
-                    (click)="viewSlotSession(slot)"
-                    [disabled]="!slot.sessionId">
+                    (click)="viewSlotSession(slot)">
                     View
                   </button>
                   <span class="action-separator">|</span>
@@ -136,7 +157,7 @@
                     class="action-link cancel"
                     type="button"
                     (click)="cancelSlotSession(slot)"
-                    [disabled]="!slot.sessionId || !canUpdateSession">
+                    [disabled]="!canUpdateSession">
                     Cancel
                   </button>
                 </td>
@@ -211,11 +232,13 @@
                       <td>{{ tourist.address || '—' }}</td>
                       <td>{{ tourist.nationality || '—' }}</td>
                       <td>{{ tourist.religion || '—' }}</td>
-                      <td>
-                        <span class="session-status" [class.checked-in]="selectedTourist.checkedInUids.includes(tourist.uid || '')">
-                          {{ selectedTourist.checkedInUids.includes(tourist.uid || '') ? 'Checked In' : 'Joined' }}
-                        </span>
-                      </td>
+                       <td>
+                         <span class="session-status"
+                               [class.checked-in]="tourist.status === 'Checked-In'"
+                               [class.cancelled]="tourist.status === 'Cancelled'">
+                           {{ tourist.status === 'Checked-In' ? 'Checked In' : tourist.status === 'Cancelled' ? 'Cancelled' : 'Joined' }}
+                         </span>
+                       </td>
                     </tr>
                   </tbody>
                 </table>

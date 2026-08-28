@@ -27,7 +27,6 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     { label: 'Monitor Real-Time Activity', route: '/monitoring' },
     { label: 'Number of Tourist / Tours', route: '/number-of-tourist' },
     { label: 'Destinations', route: '/destinations' },
-    { label: 'Tour Types', route: '/tour-types' },
     { label: 'Users', route: '/users', section: 'Account Management' },
     { label: 'Tour Guides', route: '/tour-guides' },
     { label: 'Admins', route: '/admins', superOnly: true },
