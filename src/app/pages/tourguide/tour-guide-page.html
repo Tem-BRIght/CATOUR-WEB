@@ -59,9 +59,6 @@
                 <td class="joined-tourists">
                   <span [title]="getSessionTouristStatuses(session)">
                     {{ session.tourists }} joined
-                    <small *ngIf="session.touristList?.length" class="tourist-names-preview">
-                      — {{ getSessionTouristNames(session) }}
-                    </small>
                   </span>
                 </td>
                 <td>
@@ -131,18 +128,13 @@
                 <td class="text-center">
                   <span [title]="slot.touristNames.join(', ') || 'No tourists joined'">
                     {{ slot.joinedTourists }}
-                    <small *ngIf="slot.touristNames.length" class="tourist-names-preview">
-                      — {{ slot.touristNames.slice(0, 2).join(', ') }}{{ slot.touristNames.length > 2 ? '...' : '' }}
-                    </small>
+
                   </span>
                 </td>
                 <td class="text-center">
                   <span [title]="slot.cancelledNames.join(', ') || 'No cancellations'"
                         [class.cancelled-count]="slot.cancelledUserIds.length > 0">
                     {{ slot.cancelledUserIds.length }}
-                    <small *ngIf="slot.cancelledNames.length" class="tourist-names-preview">
-                      — {{ slot.cancelledNames.slice(0, 2).join(', ') }}{{ slot.cancelledNames.length > 2 ? '...' : '' }}
-                    </small>
                   </span>
                 </td>
                 <td class="text-center actions-cell">
