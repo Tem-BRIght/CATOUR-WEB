@@ -238,6 +238,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
           this.applyFilters();
           this.isLoading = false;
+          void this.loadAvailableSlots();
         },
         error: (err: any) => {
           console.error('Failed to listen for Session updates:', err);
@@ -396,8 +397,11 @@ export class TourGuidePage implements OnInit, OnDestroy {
                 guide.tourTypeName || guide.tourTypeNames || guide.tourType || 'Unknown'
               );
             const joinedUserIds = Array.isArray(slot.joinedUserIds) ? slot.joinedUserIds : [];
-            const joinedTourists = slotSession?.touristList?.length
-              || Number(slot.sessionCount || joinedUserIds.length || 0);
+            const activeTourists = (slotSession?.touristList ?? [])
+              .filter((tourist: any) => tourist.status !== 'Cancelled').length;
+            const joinedTourists = slotSession
+              ? activeTourists
+              : Number(slot.sessionCount || joinedUserIds.length || 0);
             const cancelledUserIds = Array.isArray(slotSession?.cancelledUids)
               ? slotSession.cancelledUids
               : (slotSession?.touristList ?? [])
