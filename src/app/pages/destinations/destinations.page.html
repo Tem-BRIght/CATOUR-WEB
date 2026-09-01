@@ -11,8 +11,9 @@
   <app-stats-grid [stats]="stats"></app-stats-grid>
 
   <app-filter-bar
-    [searchLabel]="'Search Contents'"
-    [searchPlaceholder]="'Search by title, location, or description...'"
+    *ngIf="!isLoading"
+    [searchLabel]="'Search Destinations'"
+    [searchPlaceholder]="'search by title, location, or description'"
     [searchText]="searchTerm"
     [showStatusFilter]="false"
     (searchChange)="searchTerm = $event; applyFilters()"
@@ -119,8 +120,41 @@
         </div>
         <h4 class="form-section-title">Media</h4>
         <div class="image-upload-area">
-          <div class="image-preview" *ngIf="form.imageUrl"><img [src]="form.imageUrl" alt="Destination preview"><button type="button" class="remove-image" (click)="removeImage()">×</button></div>
-          <label class="upload-placeholder" *ngIf="!form.imageUrl">Click to upload image<input type="file" accept="image/*" (change)="onImageSelected($event)"><small>JPG, PNG or GIF</small></label>
+          <div class="image-counter" *ngIf="galleryPreviewImages.length > 0">
+            <strong>{{ galleryImageCount }} images</strong>
+          </div>
+          <div class="image-preview-list" *ngIf="galleryPreviewImages.length">
+            <div
+              class="image-preview"
+              *ngFor="let img of galleryPreviewImages; let i = index"
+              [class.featured]="isFeaturedImage(i)"
+              [class.dragging]="draggedImageIndex === i"
+              [class.drag-over]="dragOverImageIndex === i && draggedImageIndex !== i"
+              draggable="true"
+              (dragstart)="onImageDragStart(i)"
+              (dragover)="onImageDragOver($event, i)"
+              (dragleave)="onImageDragLeave(i)"
+              (drop)="onImageDrop(i)"
+              (dragend)="onImageDragEnd()"
+            >
+              <img [src]="img" alt="Destination preview">
+              <span class="featured-badge" *ngIf="isFeaturedImage(i)">Home Page</span>
+              <button
+                type="button"
+                class="set-featured-image"
+                *ngIf="!isFeaturedImage(i)"
+                (click)="setAsFeaturedImage(i)"
+                title="Set as the home page image"
+              >★</button>
+              <button type="button" class="remove-image" (click)="removeGalleryImage(img)">×</button>
+            </div>
+          </div>
+          <label class="upload-placeholder" [class.disabled]="isGalleryAtCapacity()">
+            Click to upload images
+            <input type="file" accept="image/*" multiple (change)="onImageSelected($event)" [disabled]="isGalleryAtCapacity()">
+            <small>Drag a photo to the front — or tap the ★ on it — to make it the one shown on the app's home page.</small>
+            <small class="capacity-notice" *ngIf="isGalleryAtCapacity()">Maximum {{ maxImagesPerDestination }} images reached. Remove an image to add more.</small>
+          </label>
         </div>
 
         <h4 class="form-section-title">Publishing Settings</h4>

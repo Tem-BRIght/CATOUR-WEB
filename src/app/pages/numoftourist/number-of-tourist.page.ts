@@ -98,6 +98,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   private rawUsers:        any[]                  = [];
   private rawDestinations: any[]                  = [];
   private visitsMap:       Map<string, number>    = new Map();
+  private toursMap:        Map<string, number>    = new Map();
   private rawVisits:       any[]                  = [];
 
   constructor(
@@ -164,16 +165,29 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       .listenToData('visits')
       .subscribe({
         next: (data: Record<string, any> | null) => {
-          const countMap = new Map<string, number>();
+          const touristCountMap = new Map<string, number>();
+          const toursCountMap = new Map<string, number>();
           // store raw visits for time-based aggregation
           this.rawVisits = data ? Object.values(data) : [];
           if (data) {
             Object.values(data).forEach((v: any) => {
               const title = v.destinationTop as string | undefined;
-              if (title) countMap.set(title, (countMap.get(title) ?? 0) + 1);
+              if (!title) return;
+
+              const isTouristScan = !!v.scannedAt && v.visitSource !== 'tour-session';
+              const isTourVisit = !!(v.markedAsVisitAt || (v.visitSource === 'tour-session' && v.scannedAt));
+
+              if (isTouristScan) {
+                touristCountMap.set(title, (touristCountMap.get(title) ?? 0) + 1);
+              }
+
+              if (isTourVisit) {
+                toursCountMap.set(title, (toursCountMap.get(title) ?? 0) + 1);
+              }
             });
           }
-          this.visitsMap = countMap;
+          this.visitsMap = touristCountMap;
+          this.toursMap = toursCountMap;
           this.rebuildTopDestinations();
         },
         error: (err: any) => console.error('Failed to load visits:', err)
@@ -209,18 +223,20 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   // ─── Data processing ───────────────────────────────────────────────────────
 
   processAccounts() {
-    // Prefer visits (QR scans) as the "tourists" data source. Fall back to user accounts
-    // when visit data is not available.
-    const visitsForYear = this.rawVisits
+    const touristVisitDates = this.rawVisits
       .map(v => ({ raw: v, date: this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt) }))
+      .filter(x => x.date && x.date.getFullYear() === this.selectedYear) as { raw: any; date: Date }[];
+
+    const tourVisitDates = this.rawVisits
+      .map(v => ({ raw: v, date: this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt) }))
       .filter(x => x.date && x.date.getFullYear() === this.selectedYear) as { raw: any; date: Date }[];
 
     let result: MonthlyData[];
 
     if (this.selectedPeriod === 'weekly') {
       const monthIndex = this.getLatestMonthIndex();
-      if (visitsForYear.length > 0) {
-        result = this.buildWeeklyDataForMonth(monthIndex, visitsForYear.map(v => v.date));
+      if (touristVisitDates.length > 0) {
+        result = this.buildWeeklyDataForMonth(monthIndex, touristVisitDates.map(v => v.date));
       } else {
         const accountsForYear = this.rawUsers
           .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
@@ -231,21 +247,25 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       const yearlyMap: Record<number, { tourists: number; tours: number }> = {};
       this.availableYears.forEach(year => yearlyMap[year] = { tourists: 0, tours: 0 });
 
-      const visitDates = this.rawVisits
+      const touristDates = this.rawVisits
         .map(v => this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt))
         .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
 
-      const userDates = this.rawUsers
-        .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
+      const tourDates = this.rawVisits
+        .map(v => this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt))
         .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
 
-      const datesForYearly = visitDates.length > 0 ? visitDates : userDates;
-      datesForYearly.forEach(d => {
+      touristDates.forEach(d => {
         const y = d.getFullYear();
         if (yearlyMap[y]) yearlyMap[y].tourists += 1;
       });
 
-      result = this.availableYears.map((year, index) => ({
+      tourDates.forEach(d => {
+        const y = d.getFullYear();
+        if (yearlyMap[y]) yearlyMap[y].tours += 1;
+      });
+
+      result = this.availableYears.map((year) => ({
         month: String(year),
         tourists: yearlyMap[year]?.tourists ?? 0,
         tours: yearlyMap[year]?.tours ?? 0,
@@ -262,8 +282,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       const monthMap: Record<number, { tourists: number; tours: number }> = {};
       for (let i = 0; i < 12; i++) monthMap[i] = { tourists: 0, tours: 0 };
 
-      if (visitsForYear.length > 0) {
-        visitsForYear.forEach(v => {
+      if (touristVisitDates.length > 0) {
+        touristVisitDates.forEach(v => {
           const m = v.date.getMonth();
           monthMap[m].tourists += 1;
         });
@@ -274,6 +294,13 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
         accountsForYear.forEach(d => {
           const m = d.getMonth();
           monthMap[m].tourists += 1;
+        });
+      }
+
+      if (tourVisitDates.length > 0) {
+        tourVisitDates.forEach(v => {
+          const m = v.date.getMonth();
+          monthMap[m].tours += 1;
         });
       }
 
@@ -318,6 +345,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     monthDates.forEach(d => {
       const weekNumber = Math.min(Math.ceil(d.getDate() / 7), totalWeeks);
       weekMap[weekNumber].tourists += 1;
+      weekMap[weekNumber].tours += 1;
     });
 
     const result: MonthlyData[] = Array.from({ length: totalWeeks }, (_, index) => ({
@@ -381,14 +409,11 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   private mapDestination(raw: any): DestinationStat {
     const title = raw.title ?? raw.name ?? '';
 
-    // QR-scan count (from the `visits` collection) takes priority.
-    // Fall back to the `visits` / `tourists` field on the destination document
-    // if the visits collection hasn't loaded yet or has no entry.
-    const qrScans   = this.visitsMap.get(title) ?? 0;
+    const touristScans = this.visitsMap.get(title) ?? 0;
+    const tourVisits = this.toursMap.get(title) ?? 0;
     const docVisits = Number(raw.visits ?? raw.tourists) || 0;
-    const tourists  = qrScans > 0 ? qrScans : docVisits;
-
-    const tours     = Number(raw.tours) || 0;
+    const tourists = touristScans > 0 ? touristScans : docVisits;
+    const tours = tourVisits > 0 ? tourVisits : Number(raw.tours) || 0;
     const growthRaw: string = raw.growth ?? (tourists > 0 ? '0%' : '0%');
     const growthNum = parseFloat(growthRaw);
     const trend: 'up' | 'down' | 'stable' =

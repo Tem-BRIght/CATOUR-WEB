@@ -32,6 +32,7 @@ interface DestinationItem {
   closeReason: string;
   category: string;
   imageUrl: string;
+  images: string[];
   shortDescription: string;
   fullDescription: string;
   address: string;
@@ -74,9 +75,11 @@ export class DestinationsPage implements OnInit {
   allDestinations: DestinationItem[] = [];
   filteredDestinations: DestinationItem[] = [];
   searchTerm = '';
+  isLoading = false;
   isFetching = false;
   errorMessage = '';
   stats: StatItem[] = [];
+  totalItems = 0;
   rankMap = new Map<string, number>();
   currentPage = 1;
   itemsPerPage = 12;
@@ -90,6 +93,7 @@ export class DestinationsPage implements OnInit {
   form: Partial<DestinationItem> = this.emptyForm();
   readonly goodForOptions = ['Adventure', 'Family', 'Culture', 'Nature', 'Relaxation', 'Food', 'Shopping', 'History'];
   readonly parkingOptions = ['Available', 'Limited', 'Street Parking', 'Paid Parking', 'Valet', 'None'];
+  readonly maxImagesPerDestination = 20; // Max gallery images cap
   allTourTypes: { id: string; name: string; description?: string; destinations?: string[] }[] = [];
   showTourTypeModal = false;
   tourTypeDraft = '';
@@ -97,6 +101,8 @@ export class DestinationsPage implements OnInit {
   tourTypeDestinationIds: string[] = [];
   editingTourTypeId: string | null = null;
   qrCodeDataUrl = '';
+  draggedImageIndex: number | null = null;
+  dragOverImageIndex: number | null = null;
   private map: any = null;
   private marker: any = null;
 
@@ -111,6 +117,7 @@ export class DestinationsPage implements OnInit {
   }
 
   async loadDestinations(): Promise<void> {
+    this.isLoading = true;
     this.isFetching = true;
     this.errorMessage = '';
 
@@ -118,6 +125,8 @@ export class DestinationsPage implements OnInit {
       const snapshot = await getDocs(query(collection(this.db, 'destinations'), orderBy('createdAt', 'desc')));
       this.allDestinations = snapshot.docs.map((docSnap) => {
         const data = docSnap.data();
+        const galleryImages = Array.isArray(data['images']) ? data['images'].filter(Boolean) as string[] : [];
+        const primaryImage = data['imageUrl'] || data['image'] || galleryImages[0] || 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
         return {
           id: docSnap.id,
           name: data['name'] || data['title'] || 'Untitled destination',
@@ -125,7 +134,8 @@ export class DestinationsPage implements OnInit {
           tempStatus: data['tempStatus'] === 'Temporarily Closed' ? 'Temporarily Closed' : null,
           closeReason: data['closeReason'] || '',
           category: data['category'] || 'General',
-          imageUrl: data['imageUrl'] || data['image'] || 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80',
+          imageUrl: primaryImage,
+          images: galleryImages.length ? galleryImages : [primaryImage],
           shortDescription: data['shortDescription'] || data['description'] || 'No description available.',
           fullDescription: data['fullDescription'] || data['description'] || '',
           address: data['address'] || data['location'] || 'Location not set',
@@ -150,7 +160,9 @@ export class DestinationsPage implements OnInit {
       this.allDestinations = [];
       this.filteredDestinations = [];
     } finally {
+      this.isLoading = false;
       this.isFetching = false;
+      this.totalItems = this.filteredDestinations.length;
     }
   }
 
@@ -169,6 +181,7 @@ export class DestinationsPage implements OnInit {
     });
 
     this.currentPage = 1;
+    this.totalItems = this.filteredDestinations.length;
     this.refreshStats();
   }
 
@@ -187,7 +200,7 @@ export class DestinationsPage implements OnInit {
   }
 
   private emptyForm(): Partial<DestinationItem> {
-    return { name: '', category: 'General', imageUrl: '', shortDescription: '', fullDescription: '', address: '', hours: '', entranceFee: '', goodFor: [], parking: 'Available', contactNumber: '', website: '', tourTypeIds: [], locationCoords: null, status: 'published', tempStatus: null, closeReason: '' };
+    return { name: '', category: 'General', imageUrl: '', images: [], shortDescription: '', fullDescription: '', address: '', hours: '', entranceFee: '', goodFor: [], parking: 'Available', contactNumber: '', website: '', tourTypeIds: [], locationCoords: null, status: 'published', tempStatus: null, closeReason: '' };
   }
 
   async loadTourTypes(): Promise<void> {
@@ -353,6 +366,20 @@ export class DestinationsPage implements OnInit {
 
   get totalPages(): number { return Math.ceil(this.filteredDestinations.length / this.itemsPerPage); }
   get pages(): number[] { return Array.from({ length: this.totalPages }, (_, index) => index + 1); }
+  get galleryPreviewImages(): string[] {
+    const images = this.form.images && this.form.images.length ? this.form.images : (this.form.imageUrl ? [this.form.imageUrl] : []);
+    return images.filter((image): image is string => Boolean(image));
+  }
+
+  get galleryImageCount(): string {
+    const count = this.galleryPreviewImages.length;
+    return `${count}/${this.maxImagesPerDestination}`;
+  }
+
+  isGalleryAtCapacity(): boolean {
+    return this.galleryPreviewImages.length >= this.maxImagesPerDestination;
+  }
+
   getRank(name: string): number | null { return this.rankMap.get(name) || null; }
   changePage(page: number): void { this.currentPage = page; }
 
@@ -380,14 +407,116 @@ export class DestinationsPage implements OnInit {
 
   onImageSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => { this.form.imageUrl = String(reader.result || ''); };
-    reader.readAsDataURL(file);
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+
+    const validFiles = files.filter((file) => file.type.startsWith('image/'));
+    if (!validFiles.length) {
+      this.errorMessage = 'Please select valid image files.';
+      return;
+    }
+
+    const currentImages = this.form.images || [];
+    const availableSlots = this.maxImagesPerDestination - currentImages.length;
+
+    if (availableSlots <= 0) {
+      this.errorMessage = `Maximum ${this.maxImagesPerDestination} images per destination reached. Please remove some images before adding more.`;
+      input.value = '';
+      return;
+    }
+
+    const filesToProcess = validFiles.slice(0, availableSlots);
+    if (validFiles.length > availableSlots) {
+      this.errorMessage = `Only ${availableSlots} image(s) can be added. You have ${currentImages.length}/${this.maxImagesPerDestination} images. Excess images will be ignored.`;
+    }
+
+    const readers = filesToProcess.map((file) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result === 'string') {
+          resolve(result);
+        } else {
+          reject(new Error('Image data is not a string.'));
+        }
+      };
+      reader.onerror = () => reject(new Error(`Failed to read image: ${file.name}`));
+      reader.onabort = () => reject(new Error(`Image read cancelled: ${file.name}`));
+      reader.readAsDataURL(file);
+    }));
+
+    Promise.all(readers)
+      .then((imageUrls) => {
+        const merged = Array.from(new Set([...(this.form.images || []), ...imageUrls].filter(Boolean)));
+        this.form.images = merged.slice(0, this.maxImagesPerDestination);
+        this.form.imageUrl = merged[0] || '';
+        this.errorMessage = '';
+      })
+      .catch((error) => {
+        console.error('[DestinationsPage] Failed to read selected images:', error);
+        this.errorMessage = `Image upload failed: ${error.message || 'Unknown error'}. Please try different images.`;
+      })
+      .finally(() => {
+        input.value = '';
+      });
   }
 
-  removeImage(): void { this.form.imageUrl = ''; }
+  removeGalleryImage(imageToRemove: string): void {
+    const nextImages = (this.form.images || []).filter((image) => image !== imageToRemove);
+    this.form.images = nextImages;
+    this.form.imageUrl = nextImages[0] || '';
+  }
+
+  // The first image in `images` is always the cover/featured photo shown on
+  // the app's home page. These handlers let an admin drag any thumbnail into
+  // the first slot (or tap "Set as home image" on touch devices) to change it.
+  isFeaturedImage(index: number): boolean {
+    return index === 0;
+  }
+
+  onImageDragStart(index: number): void {
+    this.draggedImageIndex = index;
+  }
+
+  onImageDragOver(event: DragEvent, index: number): void {
+    event.preventDefault();
+    this.dragOverImageIndex = index;
+  }
+
+  onImageDragLeave(index: number): void {
+    if (this.dragOverImageIndex === index) this.dragOverImageIndex = null;
+  }
+
+  onImageDrop(index: number): void {
+    this.reorderImage(this.draggedImageIndex, index);
+    this.draggedImageIndex = null;
+    this.dragOverImageIndex = null;
+  }
+
+  onImageDragEnd(): void {
+    this.draggedImageIndex = null;
+    this.dragOverImageIndex = null;
+  }
+
+  setAsFeaturedImage(index: number): void {
+    this.reorderImage(index, 0);
+  }
+
+  private reorderImage(fromIndex: number | null, toIndex: number): void {
+    const images = [...(this.form.images || [])];
+    if (fromIndex === null || fromIndex === toIndex || !images[fromIndex]) return;
+
+    const [moved] = images.splice(fromIndex, 1);
+    images.splice(toIndex, 0, moved);
+
+    this.form.images = images;
+    this.form.imageUrl = images[0] || '';
+  }
+
+  removeImage(): void {
+    this.form.imageUrl = '';
+    this.form.images = [];
+  }
 
   openCreateModal(): void {
     if (!this.canCreate) return;
@@ -500,11 +629,16 @@ export class DestinationsPage implements OnInit {
     this.isSaving = true;
     const now = new Date().toISOString();
     const trimmedName = this.form.name.trim();
+    const galleryImages = Array.isArray(this.form.images) ? this.form.images.filter(Boolean) : [];
+    const coverImage = this.form.imageUrl || galleryImages[0] || '';
     const payload = {
       ...this.emptyForm(),
       ...this.form,
       name: trimmedName,
       title: trimmedName,
+      imageUrl: coverImage,
+      image: coverImage,
+      images: galleryImages.length ? galleryImages : (coverImage ? [coverImage] : []),
       tourTypeIds: this.form.tourTypeIds || [],
       updatedAt: now,
     };

@@ -10,10 +10,11 @@ import { initializeApp, getApps } from 'firebase/app';
 import {
   getFirestore, collection, getDocs,
   addDoc, doc, updateDoc, deleteDoc,
-  deleteField, Firestore
+  deleteField, Firestore, Timestamp
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { environment } from '../../../environments/environment';
+import { OfflineCacheService } from '../../services/offline-cache.service';
 
 const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.firebase);
 
@@ -120,7 +121,8 @@ export class UsersPage implements OnInit {
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
   constructor(
-    public authService: AuthService   // public → usable in template
+    public authService: AuthService,   // public → usable in template
+    private readonly offlineCacheService: OfflineCacheService,
   ) {}
 
   ngOnInit() {
@@ -156,9 +158,16 @@ export class UsersPage implements OnInit {
    */
   async loadUsers() {
     this.isFetching = true;
+
+    const cachedUsers = await this.offlineCacheService.getCache<UserAccount[]>('users_page_users');
+    if (cachedUsers && cachedUsers.length > 0) {
+      this.allUsers = cachedUsers;
+      this.applyFilters();
+    }
+
     try {
       const snapshot = await getDocs(collection(this.db, 'users'));
-      this.allUsers = snapshot.docs
+      const nextUsers = snapshot.docs
         .filter(d => {
           const role: string = d.data()['role'] ?? '';
           // Only list genuine user accounts. Tour guides/admins use dedicated pages.
@@ -195,7 +204,11 @@ export class UsersPage implements OnInit {
             role:              data['role']              ?? '',
           } as UserAccount;
         });
+
+      this.allUsers = nextUsers;
       this.applyFilters();
+      await this.offlineCacheService.setCache('users_page_users', nextUsers, 24 * 60 * 60 * 1000);
+
       // Sync Auth `emailVerified` state for each user (so Admin UI matches Auth)
       try {
         await this.syncAuthVerifiedStatuses(this.allUsers);
@@ -203,8 +216,16 @@ export class UsersPage implements OnInit {
         console.warn('[UsersPage] Failed to sync Auth verification statuses:', syncErr);
       }
     } catch (err) {
-      this.errorMessage = 'Failed to load users. Please try again.';
-      console.error(err);
+      const cached = await this.offlineCacheService.getCache<UserAccount[]>('users_page_users');
+      if (cached && cached.length > 0) {
+        this.allUsers = cached;
+        this.applyFilters();
+        this.errorMessage = 'Showing cached users offline.';
+        console.warn('[UsersPage] Firestore users fetch failed; using cached data offline.', err);
+      } else {
+        this.errorMessage = 'Failed to load users. Please try again.';
+        console.error(err);
+      }
     } finally {
       this.isFetching = false;
     }
@@ -270,6 +291,14 @@ export class UsersPage implements OnInit {
 
   private async firestoreDelete(id: string): Promise<void> {
     await deleteDoc(doc(this.db, 'users', id));
+  }
+
+  private async firestoreScheduleDeletion(id: string): Promise<void> {
+    const deleteAfter = new Date(Date.now() + 30 * 1000);
+    await updateDoc(doc(this.db, 'users', id), {
+      deletionStatus: 'scheduled',
+      deletionAt: Timestamp.fromDate(deleteAfter),
+    });
   }
 
   // ── Registration completeness check ──────────────────────────────────────
@@ -560,33 +589,40 @@ export class UsersPage implements OnInit {
     const user = this.pendingDeleteUser;
     if (!user || !this.canDelete) return;
     this.isLoading = true;
+    let scheduledFallback = false;
 
     try {
       const functions = getFunctions(firebaseApp, 'us-central1');
       const fn = httpsCallable(functions, 'deleteUserAccount');
       await fn({ targetUid: user.id });
     } catch (err: unknown) {
-      // The Cloud Function may not be deployed yet or may be unavailable in
-      // the current environment. Fall back to deleting the Firestore record so
-      // the button still works and admins can continue without a dead click.
       const errorObj = err as { message?: string; code?: string } | null;
       const msg = errorObj?.message || errorObj?.code || (typeof err === 'string' ? err : JSON.stringify(err)) || 'Failed to delete user. Please try again.';
-      console.warn('[UsersPage] deleteUserAccount callable failed; falling back to Firestore delete:', msg);
+      console.warn('[UsersPage] deleteUserAccount callable failed; scheduling deletion instead of immediate removal:', msg);
 
       try {
-        await this.firestoreDelete(user.id);
+        await this.firestoreScheduleDeletion(user.id);
+        scheduledFallback = true;
+        const existingUser = this.allUsers.find((u: UserAccount) => u.id === user.id);
+        if (existingUser) {
+          existingUser.deletionStatus = 'scheduled';
+          existingUser.deletionAt = new Date(Date.now() + 30 * 1000);
+        }
+        this.errorMessage = 'The delete function was unavailable, so the account was scheduled for deletion instead of being removed immediately.';
       } catch (fallbackErr) {
         const fallbackError = fallbackErr as { message?: string; code?: string } | null;
-        const fallbackMsg = fallbackError?.message || fallbackError?.code || 'Failed to delete user from Firestore.';
+        const fallbackMsg = fallbackError?.message || fallbackError?.code || 'Failed to schedule user deletion.';
         this.errorMessage = `Failed to delete user. ${fallbackMsg}`;
-        console.error('[UsersPage] Firestore fallback delete failed:', fallbackErr);
+        console.error('[UsersPage] Scheduled-deletion fallback failed:', fallbackErr);
         this.isLoading = false;
         return;
       }
     }
 
     try {
-      this.allUsers = this.allUsers.filter((u: UserAccount) => u.id !== user.id);
+      if (!scheduledFallback) {
+        this.allUsers = this.allUsers.filter((u: UserAccount) => u.id !== user.id);
+      }
       this.applyFilters();
       this.showDeleteConfirm = false;
       this.pendingDeleteUser = null;
