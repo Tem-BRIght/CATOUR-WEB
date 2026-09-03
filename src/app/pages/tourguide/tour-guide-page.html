@@ -98,10 +98,10 @@
         (pageChange)="changePage($event)"
       ></app-pagination>
 
-      <!-- AVAILABLE SLOTS SECTION -->
+      <!-- CANONICAL SESSION SET SLOTS -->
       <div class="table-card" *ngIf="!isLoading && availableSlots.length > 0">
         <div class="card-header slot-summary-header">
-          <h4 class="slot-summary-title">Tour Available Slots</h4>
+          <h4 class="slot-summary-title">Tour Session Set Slots</h4>
           <span class="badge-info slot-summary-badge">{{ availableSlots.length }} slots</span>
         </div>
         <div class="table-container">

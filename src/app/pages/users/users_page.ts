@@ -53,6 +53,8 @@ export interface UserAccount {
   deletionAt?: any;
   /** Optional role field — present only when set by Firestore; never 'tourGuide' or 'admin' here */
   role?: string;
+  /** Online/offline status — derived from lastActive timestamp */
+  status?: 'online' | 'offline';
 }
 
 interface UserForm {
@@ -169,9 +171,9 @@ export class UsersPage implements OnInit {
       const snapshot = await getDocs(collection(this.db, 'users'));
       const nextUsers = snapshot.docs
         .filter(d => {
-          const role: string = d.data()['role'] ?? '';
+          const role: string = (d.data()['role'] ?? '').toLowerCase();
           // Only list genuine user accounts. Tour guides/admins use dedicated pages.
-          return role === '' && !EXCLUDED_ROLES.has(role);
+          return !EXCLUDED_ROLES.has(role);
         })
         .map(d => {
           const data = d.data();
@@ -254,21 +256,25 @@ export class UsersPage implements OnInit {
     }
   }
 
-  // ── Firestore: add ────────────────────────────────────────────────────────
+  // ── Firestore: add via Cloud Function ─────────────────────────────────────
+  // Uses the createUserByAdmin callable which creates both the Firebase Auth
+  // user AND the Firestore document keyed by Auth UID (so the user can log in).
   private async firestoreAdd(form: UserForm): Promise<void> {
-    await addDoc(collection(this.db, 'users'), {
-      name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
+    const functions = getFunctions(firebaseApp, 'us-central1');
+    const createUser = httpsCallable(functions, 'createUserByAdmin');
+    await createUser({
+      email:             form.email.trim(),
+      password:          form.password.trim(),
+      firstname:         form.firstname.trim(),
+      surname:           form.surname.trim(),
+      suffix:            form.suffix,
       nickname:          form.nickname,
-      email:             form.email,
       address:           form.address.trim(),
       gender:            form.gender,
       dateOfBirth:       form.dateOfBirth,
       nationality:       form.nationality,
-      emailVerified:     form.isEmailVerified,
       religion:          form.religion,
-      img:               null,
-      isFullyRegistered: this.isUserFullyRegistered(form),
-      // No `role` field set → this document belongs exclusively to the Users page
+      emailVerified:     form.isEmailVerified,
     });
   }
 

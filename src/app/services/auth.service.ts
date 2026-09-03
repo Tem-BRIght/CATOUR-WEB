@@ -167,9 +167,11 @@ export class AuthService {
           `Falling back to email query for "${email}".`
         );
 
+        // Normalize email to lowercase for case-insensitive lookup
+        const normalizedEmail = email.trim().toLowerCase();
         const emailQuery = query(
           collection(this.db, 'admins'),
-          where('email', '==', email)
+          where('email', '==', normalizedEmail)
         );
 
         let emailSnap;
@@ -198,6 +200,7 @@ export class AuthService {
             {
               ...adminData,
               uid,
+              email: normalizedEmail, // Normalize email case
               updatedAt: new Date().toISOString(),
             },
             { merge: true }
@@ -309,8 +312,11 @@ export class AuthService {
     const previousEmail = this._email;
     const previousRole  = this._role;
 
+    // Normalize email to lowercase for consistent lookups
+    const normalizedEmail = email.trim().toLowerCase();
+
     try {
-      const credential = await createUserWithEmailAndPassword(this.auth, email, password);
+      const credential = await createUserWithEmailAndPassword(this.auth, normalizedEmail, password);
       const newUid = credential.user.uid;
 
       await setDoc(
@@ -320,7 +326,7 @@ export class AuthService {
           firstName,
           surname,
           displayName: `${firstName} ${surname}`,
-          email,
+          email: normalizedEmail,
           role,
           status: 'pending',
           createdAt: new Date().toISOString(),
@@ -429,7 +435,9 @@ export class AuthService {
   async sendPasswordReset(email: string): Promise<void> {
     try {
       const { sendPasswordResetEmail } = await import('firebase/auth');
-      await sendPasswordResetEmail(this.auth, email);
+      // Normalize email to lowercase for consistent lookup
+      const normalizedEmail = email.trim().toLowerCase();
+      await sendPasswordResetEmail(this.auth, normalizedEmail);
     } catch (err) {
       console.error('sendPasswordReset failed:', err);
       throw err;

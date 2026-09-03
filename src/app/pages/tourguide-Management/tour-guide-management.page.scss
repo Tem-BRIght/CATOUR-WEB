@@ -1213,3 +1213,39 @@ th {
   min-height: 46px;
   background: #fbfcfe;
 }
+
+/* ── Guide Online Status Badge ──────────────────────────────────────────── */
+.guide-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #94a3b8;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: #f1f5f9;
+
+  .guide-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #cbd5e1;
+  }
+
+  &.is-online {
+    color: #16a34a;
+    background: #f0fdf4;
+
+    .guide-status-dot {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+      animation: guide-online-pulse 2s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes guide-online-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
+  50%      { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.05); }
+}

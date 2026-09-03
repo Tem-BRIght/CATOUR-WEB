@@ -27,15 +27,18 @@
         <table>
           <thead>
             <tr>
-              <th>ID</th>
+              <th>Session ID</th>
               <th>Tour Guide</th>
+              <th>Tour Date</th>
+              <th>Time</th>
+              <th>Tourists</th>
               <th>Status</th>
-              <th>Action</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngIf="currentTours.length === 0">
-              <td colspan="4" class="empty-state empty-state-table">
+              <td colspan="7" class="empty-state empty-state-table">
                 No active tours found.
               </td>
             </tr>
@@ -43,12 +46,23 @@
             <tr *ngFor="let tour of currentTours">
               <td><span class="tour-id">{{ tour.id }}</span></td>
               <td>{{ tour.guide }}</td>
+              <td>{{ tour.tourDate }}</td>
+              <td>
+                {{ tour.startTime }} – {{ tour.endTime }}
+                <br>
+                <small *ngIf="tour.duration">{{ tour.duration }}</small>
+              </td>
+              <td>{{ tour.tourists.length }} joined</td>
               <td>
                 <span class="status-badge"
                       [class.active]="tour.status === 'Active'"
-                      [class.completed]="tour.status === 'Completed'">
+                      [class.completed]="tour.status === 'Completed'"
+                      [class.cancelled]="tour.status === 'Cancelled'">
                   {{ tour.status }}
                 </span>
+                <small *ngIf="tour.status === 'Cancelled' && tour.cancelReason" class="cancel-reason">
+                  Reason: {{ tour.cancelReason }}
+                </small>
               </td>
               <td>
                 <button class="action-btn view" (click)="viewTourDetails(tour)">View</button>
@@ -100,77 +114,88 @@
     <div class="card empty-card"></div>
   </div>
 
+  <!-- TOURIST INFORMATION MODAL -->
   <div class="modal-overlay" *ngIf="showTouristModal" (click)="closeModal()">
     <div class="modal-container tourist-modal" (click)="$event.stopPropagation()">
       <div class="modal-header">
         <h3>Tourist Information</h3>
-        <button class="modal-close" (click)="closeModal()" aria-label="Close"></button>
+        <button class="modal-close" aria-label="Close" (click)="closeModal()"></button>
       </div>
-
       <div class="modal-body" *ngIf="selectedTour">
-        <div class="tour-summary">
+        <div class="session-summary">
           <div class="summary-item">
-            <span class="summary-label">Tour ID</span>
-            <span class="summary-value">{{ selectedTour.id }}</span>
+            <span class="summary-label">Session Status</span>
+            <span class="summary-value status-badge" [class.ongoing]="selectedTour.rawSessionStatus === 'active'" [class.completed]="selectedTour.rawSessionStatus === 'ended'" [class.cancelled]="selectedTour.rawSessionStatus === 'Cancelled'">
+              {{ selectedTour.sessionStatus }}
+            </span>
           </div>
           <div class="summary-item">
-            <span class="summary-label">Destination</span>
-            <span class="summary-value">{{ selectedTour.destination }}</span>
+            <span class="summary-label">Tour Type</span>
+            <span class="summary-value">{{ selectedTour.tourTypeName }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Destinations</span>
+            <span class="summary-value">{{ selectedTour.destinations }}</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Tour Date</span>
+            <span class="summary-value">{{ selectedTour.tourDate }}</span>
           </div>
           <div class="summary-item">
             <span class="summary-label">Tour Guide</span>
-            <span class="summary-value">{{ selectedTour.guide }}</span>
+            <span class="summary-value">{{ selectedTour.guideName }}</span>
           </div>
           <div class="summary-item">
-            <span class="summary-label">Status</span>
-            <span class="status-badge-small"
-                  [class.active]="selectedTour.status === 'Active'"
-                  [class.completed]="selectedTour.status === 'Completed'">
-              {{ selectedTour.status }}
-            </span>
+            <span class="summary-label">Total Tourists</span>
+            <span class="summary-value">{{ selectedTour.tourists }}</span>
           </div>
         </div>
-
         <div class="tourist-list-section">
-          <h4>Tourists ({{ selectedTour.tourists.length }} people)</h4>
-          <table class="tourist-table">
-            <thead>
-              <tr>
-                <th class="tourist-table-index">#</th>
-                <th>Full Name</th>
-                <th>Age</th>
-                <th>Birth Month</th>
-                <th>Gender</th>
-                <th>Email</th>
-                <th>Address</th>
-                <th>Nationality</th>
-                <th>Religion</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngIf="selectedTour.tourists.length === 0">
-                <td colspan="9" class="empty-state">
-                  No tourist data available.
-                </td>
-              </tr>
-              <tr *ngFor="let tourist of selectedTour.tourists; let i = index">
-                <td>{{ i + 1 }}</td>
-                <td>{{ tourist.name || '—' }}</td>
-                <td>{{ tourist.age || '—' }}</td>
-                <td>{{ tourist.birthMonth || '—' }}</td>
-                <td>{{ tourist.gender || '—' }}</td>
-                <td>{{ tourist.email || '—' }}</td>
-                <td>{{ tourist.address || '—' }}</td>
-                <td>{{ tourist.nationality || '—' }}</td>
-                <td>{{ tourist.religion || '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <h4>Tourist List ({{ selectedTour.tourists }} people)</h4>
+          <div class="table-container">
+            <table class="tourist-table">
+              <thead>
+                <tr>
+                  <th class="tourist-table-index">#</th>
+                  <th>Full Name</th>
+                  <th>Age</th>
+                  <th>Birth Month</th>
+                  <th>Gender</th>
+                  <th>Email</th>
+                  <th>Address</th>
+                  <th>Nationality</th>
+                  <th>Religion</th>
+                  <th>Session Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let tourist of selectedTour.touristList; let i = index">
+                  <td>{{ i + 1 }}</td>
+                  <td>{{ tourist.name || '—' }}</td>
+                  <td>{{ tourist.age || '—' }}</td>
+                  <td>{{ tourist.birthMonth || '—' }}</td>
+                  <td>{{ tourist.gender || '—' }}</td>
+                  <td>{{ tourist.email || '—' }}</td>
+                  <td>{{ tourist.address || '—' }}</td>
+                  <td>{{ tourist.nationality || '—' }}</td>
+                  <td>{{ tourist.religion || '—' }}</td>
+                  <td>
+                    <span class="session-status"
+                          [class.checked-in]="tourist.status === 'Checked-In'"
+                          [class.cancelled]="tourist.status === 'Cancelled'">
+                      {{ tourist.status === 'Checked-In' ? 'Checked In' : tourist.status === 'Cancelled' ? 'Cancelled' : 'Joined' }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn-close" (click)="closeModal()">Close</button>
+        <div class="modal-actions" *ngIf="selectedTour.rawSessionStatus === 'pending'">
+          <button class="action-link cancel" type="button" (click)="cancelSelectedSession()" [disabled]="!canUpdateSession">
+            Cancel Session
+          </button>
+        </div>
       </div>
     </div>
   </div>

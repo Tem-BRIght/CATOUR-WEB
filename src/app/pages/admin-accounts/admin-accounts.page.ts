@@ -279,10 +279,13 @@ export class AdminAccountsPage implements OnInit {
       const displayName = `${this.adminForm.firstName.trim()} ${this.adminForm.surname.trim()}`;
 
       if (!this.isEditing) {
+        // Normalize email to lowercase for consistent lookups
+        const normalizedEmail = this.adminForm.email.trim().toLowerCase();
+
         const secondaryAuth = getSecondaryAuth();
         const credential    = await createUserWithEmailAndPassword(
           secondaryAuth,
-          this.adminForm.email.trim(),
+          normalizedEmail,
           this.adminForm.tempPassword,
         );
 
@@ -291,7 +294,7 @@ export class AdminAccountsPage implements OnInit {
           firstName:   this.adminForm.firstName.trim(),
           surname:     this.adminForm.surname.trim(),
           displayName,
-          email:       this.adminForm.email.trim(),
+          email:       normalizedEmail,
           role:        this.adminForm.role,
           status:      this.adminForm.status,
           createdAt:   new Date().toISOString(),
@@ -303,7 +306,7 @@ export class AdminAccountsPage implements OnInit {
             surname:   this.adminForm.surname.trim(),
             suffix:    '',
           },
-          email:       this.adminForm.email.trim(),
+          email:       normalizedEmail,
           role:        this.adminForm.role,
           status:      this.adminForm.status,
           createdAt:   new Date().toISOString(),

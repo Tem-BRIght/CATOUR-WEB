@@ -16,6 +16,7 @@ import { OfflineCacheService } from '../../services/offline-cache.service';
 import { ErrorHandlerService } from '../../services/error-handler.service';
 import { Chart, registerables } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 
 declare const google: any;
 
@@ -515,6 +516,7 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     this.stopReviewFallback();
+    this.stopGuideLocationTracking();
     if (this.activeUsersTickId) clearInterval(this.activeUsersTickId);
     this.mapMarkers.forEach(marker => marker.map = null);
     this.mapMarkers = [];
@@ -653,6 +655,8 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
         if (this.destinations.length) {
           this.refreshMarkers();
         }
+        // Start tracking live guide GPS positions
+        this.initGuideLocationTracking();
       })
       .catch(err => console.error('Google Maps failed to load:', err));
   }
@@ -724,6 +728,75 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
     if (this.mapMarkers.length > 0) {
       this.map.fitBounds(bounds, 40);
     }
+
+    // Also add guide markers after destination markers
+    if (this.guideMarkers.length > 0) {
+      this.guideMarkers.forEach(m => m.setMap(this.map!));
+    }
+  }
+
+  // ── Live guide GPS markers ───────────────────────────────────────────────
+  private guideMarkers: any[] = [];
+  private guideLocationUnsub: any = null;
+
+  private initGuideLocationTracking(): void {
+    if (this.guideLocationUnsub) return;
+
+    // Subscribe to all active/pending sessions to get live guide locations
+    const sessionsRef = collection(this.firebaseService.db, 'sessions');
+    const activeQuery = query(sessionsRef, where('status', 'in', ['active', 'pending']));
+
+    this.guideLocationUnsub = onSnapshot(activeQuery, (snap: any) => {
+      if (!this.map) return;
+
+      // Clear old guide markers
+      this.guideMarkers.forEach(m => m.map = null);
+      this.guideMarkers = [];
+
+      snap.forEach((doc: any) => {
+        const data = doc.data();
+        const liveLocation = data.liveLocation;
+        if (!liveLocation || typeof liveLocation.lat !== 'number' || typeof liveLocation.lng !== 'number') return;
+
+        const position = { lat: liveLocation.lat, lng: liveLocation.lng };
+        const guideName = data.guideName || 'Guide';
+        const destName = data.destinationName || '';
+        const status = data.status || 'pending';
+
+        const marker = new (window as any).google.maps.Marker({
+          position,
+          map: this.map!,
+          title: `${guideName} — ${destName}`,
+          icon: {
+            path: 0,
+            scale: 7,
+            fillColor: status === 'active' ? '#22c55e' : '#f59e0b',
+            fillOpacity: 1,
+            strokeColor: '#ffffff',
+            strokeWeight: 2,
+          },
+        });
+
+        const infoWindow = new (window as any).google.maps.InfoWindow({
+          content: `<div style="max-width:200px;"><strong>${guideName}</strong><br>${destName}<br><small>${status === 'active' ? '🟢 Active' : '🟡 Pending'}</small></div>`
+        });
+
+        marker.addListener('click', () => {
+          infoWindow.open({ anchor: marker, map: this.map! });
+        });
+
+        this.guideMarkers.push(marker);
+      });
+    });
+  }
+
+  private stopGuideLocationTracking(): void {
+    if (this.guideLocationUnsub) {
+      this.guideLocationUnsub();
+      this.guideLocationUnsub = null;
+    }
+    this.guideMarkers.forEach(m => m.map = null);
+    this.guideMarkers = [];
   }
 
   // ── Peak-hours builder ─────────────────────────────────────────────────────
@@ -1082,7 +1155,7 @@ this.updateCurrentSeasonBadge();
     this.seasonalPeakMonth = peak?.avgTourists > 0 ? peak.month : '—';
   }
 
-  private buildPopularDestinationsForYear(visits: any[], year: number | null): void {
+  private buildPopularDestinationsForYear(visits: any[], year: number | null, sessions?: any[]): void {
     if (!Array.isArray(visits) || !visits.length) {
       this.popularDestinations = [];
       return;
@@ -1129,6 +1202,28 @@ this.updateCurrentSeasonBadge();
       if (visitorId) entry.visitors.add(visitorId);
       if (visit.sessionId || visit.tourId || visit.joined || visit.joinedTour || visit.joinedSession) entry.toursJoined += 1;
       destMap.set(destName, entry);
+    }
+
+    // Count sessions (tours) per destination from the sessions collection
+    // Filter by year if set, use startTime or createdAt for date matching
+    if (Array.isArray(sessions)) {
+      for (const session of sessions) {
+        const destName = session.destinationName || session.destination || '';
+        if (!destName) continue;
+
+        // Filter by year if specified
+        if (year) {
+          const sessionDate = session.startTime || session.createdAt || '';
+          if (sessionDate) {
+            const d = this.parseVisitDate(sessionDate);
+            if (d && d.getFullYear() !== year) continue;
+          }
+        }
+
+        const entry = destMap.get(destName) ?? { scans: 0, visitors: new Set<string>(), toursJoined: 0 };
+        entry.toursJoined += 1;
+        destMap.set(destName, entry);
+      }
     }
 
     const arr = Array.from(destMap.entries()).map(([name, info]) => ({
@@ -1451,8 +1546,8 @@ this.updateCurrentSeasonBadge();
           countMap.forEach((count, name) => { if (count > topCount) { topCount = count; topName = name; } });
           if (topName) { this.mostVisitedLocation = topName; this.mostVisitedCount = topCount; }
 
-          // Build popular destinations from historical visits (per selected year if set)
-          this.buildPopularDestinationsForYear(visitDocsAll, this.selectedPopularYear);
+          // Build popular destinations from historical visits + sessions data
+          this.buildPopularDestinationsForYear(visitDocsAll, this.selectedPopularYear, sessions ? Object.values(sessions) : []);
 
           // Visitor growth / monthly averages should be derived from the
           // historical dataset (all visits) so month-over-month comparisons
@@ -1523,7 +1618,14 @@ this.updateCurrentSeasonBadge();
             if (this.pendingFeedbackDocs) this.computeSatisfactionStats(this.pendingFeedbackDocs);
             if (this.reviewFallbackActive) this.startReviewFallback();
             this.refreshMonitoringSpots();
-            if (this.visitDocs.length) this.buildPeakHoursFromVisitDocs(this.visitDocs); else this.buildPeakHours(destDocs);
+            if (this.visitDocs.length) {
+              // Use ALL visit docs (not just today's) for richer peak-hour data
+              this.buildPeakHoursFromVisitDocs(this.visitDocs);
+            } else if (visitDocsAll.length) {
+              this.buildPeakHoursFromVisitDocs(visitDocsAll);
+            } else {
+              this.buildPeakHours(destDocs);
+            }
             this.refreshMarkers();
           }
 

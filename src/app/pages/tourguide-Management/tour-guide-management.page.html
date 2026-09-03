@@ -28,6 +28,7 @@
             <th>Name</th>
             <th>Email</th>
             <th>Phone</th>
+            <th>Status</th>
             <th>Gender</th>
             <th>Created</th>
             <th class="text-center">Actions</th>
@@ -41,6 +42,12 @@
             <td><strong>{{ guide.firstName }} {{ guide.lastName }}</strong></td>
             <td>{{ guide.email }}</td>
             <td>{{ guide.phone }}</td>
+            <td>
+              <span class="guide-status-badge" [class.is-online]="guide.status === 'online'">
+                <span class="guide-status-dot"></span>
+                {{ guide.status === 'online' ? 'Online' : 'Offline' }}
+              </span>
+            </td>
             <td>{{ guide.gender || '—' }}</td>
             <td>{{ guide.createdAt }}</td>
             <td class="text-center actions-cell">

@@ -61,13 +61,14 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
 
   // UI states
   isLoading:          boolean = true;
-  selectedPeriod:     string  = 'monthly';
+  selectedPeriod:     string  = 'weekly';
   selectedYear:       number  = new Date().getFullYear();
   isGeneratingReport: boolean = false;
 
   // Stat cards (derived from live data)
+  totalVisitsToday:    number = 0;
   totalTouristsToday:  number = 0;
-  totalTouristsChange: number = 0;
+  totalVisitsChange:   number = 0;
   monthlyGrowth:       number = 0;
   monthlyGrowthChange: number = 0;
   mostPopular:         string = '—';
@@ -93,10 +94,12 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   private usersSub$:        Subscription | undefined;
   private destinationsSub$: Subscription | undefined;
   private visitsSub$:        Subscription | undefined;
+  private sessionsSub$:     Subscription | undefined;
 
   // Raw caches (refilter on period/year change without re-fetching)
   private rawUsers:        any[]                  = [];
   private rawDestinations: any[]                  = [];
+  private rawSessions:     any[]                  = [];
   private visitsMap:       Map<string, number>    = new Map();
   private toursMap:        Map<string, number>    = new Map();
   private rawVisits:       any[]                  = [];
@@ -114,6 +117,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     this.canViewAnalytics = this.authService.hasAccess({ table: 'analyticsData', action: 'read' });
     this.loadUserAccounts();
     this.loadVisitCounts();
+    this.loadSessions();
     this.loadDestinations();
   }
 
@@ -121,6 +125,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     this.usersSub$?.unsubscribe();
     this.destinationsSub$?.unsubscribe();
     this.visitsSub$?.unsubscribe();
+    this.sessionsSub$?.unsubscribe();
   }
 
   // ─── Firestore loaders ─────────────────────────────────────────────────────
@@ -195,6 +200,45 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   }
 
   /**
+   * Subscribe to the sessions collection to count tours per destination.
+   * Sessions represent actual tour sessions created when guides generate QR codes.
+   */
+  loadSessions() {
+    this.sessionsSub$ = this.firebaseService
+      .listenToData('sessions')
+      .subscribe({
+        next: (data: Record<string, any> | null) => {
+          if (!data) return;
+          // Store raw sessions for time-based aggregation
+          this.rawSessions = Object.values(data);
+
+          const sessionTourMap = new Map<string, number>();
+          for (const session of this.rawSessions) {
+            const destName = session.destinationName || session.destination || '';
+            if (!destName) continue;
+
+            const hasCompletedStops = Array.isArray(session.completedStops) && session.completedStops.length > 0;
+            const isEndedSession = session.status === 'ended';
+            if (hasCompletedStops || isEndedSession) {
+              const startTime = this.parseDate(session.startTime || session.createdAt);
+              if (startTime && startTime.getFullYear() === this.selectedYear) {
+                sessionTourMap.set(destName, (sessionTourMap.get(destName) ?? 0) + 1);
+              }
+            }
+          }
+
+          this.toursMap = new Map<string, number>([
+            ...this.toursMap.entries(),
+            ...sessionTourMap.entries(),
+          ]);
+
+          this.processAccounts();
+        },
+        error: (err: any) => console.error('Failed to load sessions:', err)
+      });
+  }
+
+  /**
    * Subscribe to the destinations collection for the Top Destinations table.
    */
   loadDestinations() {
@@ -222,21 +266,41 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
 
   // ─── Data processing ───────────────────────────────────────────────────────
 
-  processAccounts() {
-    const touristVisitDates = this.rawVisits
-      .map(v => ({ raw: v, date: this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt) }))
-      .filter(x => x.date && x.date.getFullYear() === this.selectedYear) as { raw: any; date: Date }[];
+  private getTouristVisitDates(year: number): Date[] {
+    return this.rawVisits
+      .filter((v: any) => v.visitSource !== 'tour-session' && !v.markedAsVisitAt)
+      .map((v: any) => this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt))
+      .filter((d): d is Date => !!d && d.getFullYear() === year);
+  }
 
-    const tourVisitDates = this.rawVisits
-      .map(v => ({ raw: v, date: this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt) }))
-      .filter(x => x.date && x.date.getFullYear() === this.selectedYear) as { raw: any; date: Date }[];
+  private getTourVisitDates(year: number): Date[] {
+    const visitDates = this.rawVisits
+      .filter((v: any) => !!v.markedAsVisitAt || v.visitSource === 'tour-session')
+      .map((v: any) => this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt))
+      .filter((d): d is Date => !!d && d.getFullYear() === year);
+
+    const sessionDates = this.rawSessions
+      .filter((s: any) => {
+        const hasCompletedStops = Array.isArray(s.completedStops) && s.completedStops.length > 0;
+        return hasCompletedStops || s.status === 'ended';
+      })
+      .map((s: any) => this.parseDate(s.startTime ?? s.createdAt))
+      .filter((d): d is Date => !!d && d.getFullYear() === year);
+
+    return [...visitDates, ...sessionDates];
+  }
+
+  processAccounts() {
+    const touristVisitDates = this.getTouristVisitDates(this.selectedYear);
+    const tourVisitDates = this.getTourVisitDates(this.selectedYear);
 
     let result: MonthlyData[];
 
     if (this.selectedPeriod === 'weekly') {
       const monthIndex = this.getLatestMonthIndex();
-      if (touristVisitDates.length > 0) {
-        result = this.buildWeeklyDataForMonth(monthIndex, touristVisitDates.map(v => v.date));
+      const allVisitDates = [...touristVisitDates, ...tourVisitDates];
+      if (allVisitDates.length > 0) {
+        result = this.buildWeeklyDataForMonth(monthIndex, touristVisitDates, tourVisitDates);
       } else {
         const accountsForYear = this.rawUsers
           .map(u => this.parseDate(u.createdAt ?? u.tourDate ?? u.date ?? u.timestamp))
@@ -247,13 +311,21 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       const yearlyMap: Record<number, { tourists: number; tours: number }> = {};
       this.availableYears.forEach(year => yearlyMap[year] = { tourists: 0, tours: 0 });
 
+      // Tourists = QR scans only (NOT tour-session visits)
       const touristDates = this.rawVisits
+        .filter((v: any) => v.visitSource !== 'tour-session' && !v.markedAsVisitAt)
         .map(v => this.parseDate(v.scannedAt ?? v.timestamp ?? v.createdAt))
         .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
 
-      const tourDates = this.rawVisits
-        .map(v => this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt))
-        .filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
+      // Tours = tour-session visits + sessions with completed stops
+      const tourDates = [
+        ...this.rawVisits
+          .filter((v: any) => v.visitSource === 'tour-session' || v.markedAsVisitAt)
+          .map(v => this.parseDate(v.markedAsVisitAt ?? v.scannedAt ?? v.timestamp ?? v.createdAt)),
+        ...this.rawSessions
+          .filter((s: any) => (Array.isArray(s.completedStops) && s.completedStops.length > 0) || s.status === 'ended')
+          .map((s: any) => this.parseDate(s.startTime ?? s.createdAt)),
+      ].filter((d): d is Date => !!d && this.availableYears.includes(d.getFullYear()));
 
       touristDates.forEach(d => {
         const y = d.getFullYear();
@@ -283,8 +355,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       for (let i = 0; i < 12; i++) monthMap[i] = { tourists: 0, tours: 0 };
 
       if (touristVisitDates.length > 0) {
-        touristVisitDates.forEach(v => {
-          const m = v.date.getMonth();
+        touristVisitDates.forEach(date => {
+          const m = date.getMonth();
           monthMap[m].tourists += 1;
         });
       } else {
@@ -298,8 +370,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       }
 
       if (tourVisitDates.length > 0) {
-        tourVisitDates.forEach(v => {
-          const m = v.date.getMonth();
+        tourVisitDates.forEach(date => {
+          const m = date.getMonth();
           monthMap[m].tours += 1;
         });
       }
@@ -331,9 +403,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     return 11; // December for previous years
   }
 
-  private buildWeeklyDataForMonth(monthIndex: number, dateArray: Date[]): MonthlyData[] {
-    const monthDates = dateArray.filter(d => d.getMonth() === monthIndex);
-
+  private buildWeeklyDataForMonth(monthIndex: number, touristDates: Date[], tourDates?: Date[]): MonthlyData[] {
     const daysInMonth = new Date(this.selectedYear, monthIndex + 1, 0).getDate();
     const totalWeeks = Math.max(4, Math.ceil(daysInMonth / 7));
     const weekMap: Record<number, { tourists: number; tours: number }> = {};
@@ -342,11 +412,25 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       weekMap[i] = { tourists: 0, tours: 0 };
     }
 
-    monthDates.forEach(d => {
+    // Tourists from QR scans
+    touristDates.filter(d => d.getMonth() === monthIndex).forEach(d => {
       const weekNumber = Math.min(Math.ceil(d.getDate() / 7), totalWeeks);
       weekMap[weekNumber].tourists += 1;
-      weekMap[weekNumber].tours += 1;
     });
+
+    // Tours from tour-session visits
+    if (tourDates) {
+      tourDates.filter(d => d.getMonth() === monthIndex).forEach(d => {
+        const weekNumber = Math.min(Math.ceil(d.getDate() / 7), totalWeeks);
+        weekMap[weekNumber].tours += 1;
+      });
+    } else {
+      // Fallback: use tourist dates for both if no separate tour dates
+      touristDates.filter(d => d.getMonth() === monthIndex).forEach(d => {
+        const weekNumber = Math.min(Math.ceil(d.getDate() / 7), totalWeeks);
+        weekMap[weekNumber].tours += 1;
+      });
+    }
 
     const result: MonthlyData[] = Array.from({ length: totalWeeks }, (_, index) => ({
       month: `Week ${index + 1}`,
@@ -384,14 +468,20 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
   private recalcSummaryStats() {
     if (this.monthlyData.length === 0) return;
 
+    const totalSelectedVisits = this.getTotalTourists() + this.getTotalTours();
+    const previousBucketTotal = this.monthlyData.length > 1
+      ? this.monthlyData[this.monthlyData.length - 2].tourists + this.monthlyData[this.monthlyData.length - 2].tours
+      : 0;
+
+    this.totalVisitsToday   = totalSelectedVisits;
+    this.totalTouristsToday = totalSelectedVisits;
+    this.totalVisitsChange  = previousBucketTotal > 0
+      ? Math.round(((totalSelectedVisits - previousBucketTotal) / previousBucketTotal) * 1000) / 10
+      : 0;
+
     const withData = this.monthlyData.filter(m => m.tourists > 0);
     const latest   = withData[withData.length - 1];
     const previous = withData[withData.length - 2];
-
-    this.totalTouristsToday  = latest?.tourists ?? 0;
-    this.totalTouristsChange = latest && previous && previous.tourists > 0
-      ? Math.round(((latest.tourists - previous.tourists) / previous.tourists) * 1000) / 10
-      : 0;
 
     this.monthlyGrowth       = latest?.growth ?? 0;
     this.monthlyGrowthChange = previous?.growth ?? 0;
@@ -485,10 +575,20 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
     return Math.max(1, ...this.monthlyData.map(d => d.tours));
   }
 
+  getChartScaleMax(): number {
+    return this.monthlyData.reduce((max, data) => {
+      return Math.max(max, data.tourists, data.tours);
+    }, 1);
+  }
+
   // ─── Analytics helpers ─────────────────────────────────────────────────────
 
   getTotalTourists(): number {
     return this.monthlyData.reduce((s, d) => s + d.tourists, 0);
+  }
+
+  getTotalTours(): number {
+    return this.monthlyData.reduce((s, d) => s + d.tours, 0);
   }
 
   calculateGrowthRate(current: number, previous: number): number {
@@ -550,7 +650,7 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
           [`Generated: ${generatedAt}`],
           [`Period: ${this.selectedPeriod} — Year: ${this.selectedYear}`],
           ['Metric', 'Value'],
-          ['Total Tourist Accounts (Latest Month)', this.totalTouristsToday],
+          ['Total (Latest Month)', this.totalTouristsToday],
           ['Monthly Growth', `${this.monthlyGrowth}%`],
           ['Most Popular Destination', `${this.mostPopular} (${this.mostPopularCount} visits)`],
           ['Total Tourists (selected range)', this.getTotalTourists()],

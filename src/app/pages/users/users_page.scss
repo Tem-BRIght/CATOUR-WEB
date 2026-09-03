@@ -904,3 +904,68 @@ table th tbody td .completion-label{
     padding: 20px 16px;
   }
 }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ROLE BADGES
+// ══════════════════════════════════════════════════════════════════════════════
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #e2e8f0;
+  color: #475569;
+
+  &.role-admin {
+    background: #dbeafe;
+    color: #1e40af;
+  }
+
+  &.role-guide {
+    background: #d1fae5;
+    color: #065f46;
+  }
+
+  &.role-user {
+    background: #f1f5f9;
+    color: #64748b;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ONLINE STATUS INDICATOR
+// ══════════════════════════════════════════════════════════════════════════════
+.online-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #94a3b8;
+
+  .online-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #cbd5e1;
+  }
+
+  &.is-online {
+    color: #16a34a;
+
+    .online-dot {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+      animation: online-pulse 2s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes online-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
+  50%      { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.05); }
+}

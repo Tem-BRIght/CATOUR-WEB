@@ -24,6 +24,7 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
 } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Loader } from '@googlemaps/js-api-loader';
 import { environment } from '../../../environments/environment';
 import { normalizeTourTypeIds } from '../../utils/tour-type-utils';
@@ -66,7 +67,7 @@ interface TourGuide {
   assignedDestName:   string;
   availabilityStatus: string;
   photoUrl:           string;
-  status:             'active' | 'inactive';
+  status:             'active' | 'inactive' | 'online';
   mustChangePassword: boolean;
   createdAt:          string;
   tourTypeIds?:         string[];
@@ -158,7 +159,7 @@ export class TourGuideManagementPage implements OnInit {
     assignedDestId:     '',
     availabilityStatus: 'Available',
     photoUrl:           '',
-    status:             'active' as 'active' | 'inactive',
+    status:             'active' as 'active' | 'inactive' | 'online',
     tempPassword:       '',
     role:               'tourGuide',
   };
@@ -1134,7 +1135,29 @@ export class TourGuideManagementPage implements OnInit {
         joinedUserIds: Array.isArray(slot.joinedUserIds) ? [...slot.joinedUserIds] : []
       }));
 
-      // Update guide document
+      const selectedTourType = this.allTourTypes.find(type => type.id === this.selectedTourTypeIds[0]);
+      const functions = getFunctions(this.db.app, 'us-central1');
+      const createTourSessionSet = httpsCallable(functions, 'createTourSessionSet');
+      const sessionSetResult = await createTourSessionSet({
+        guideId,
+        guideName: this.fullName(this.selectedGuide),
+        tourTypeId: this.selectedTourTypeIds[0] || '',
+        tourTypeName: selectedTourType?.name || 'Tour',
+        destinationIds: finalDestIds,
+        destinationNames: finalDestIds.map(destId =>
+          this.allDestinations.find(destination => destination.id === destId)?.name || 'Unnamed'
+        ),
+        slots: slotsWithCapacity.map(slot => ({
+          date: slot.date,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          maxSpots: slot.maxSpots,
+        })),
+      });
+      const setId = (sessionSetResult.data as { setId: string }).setId;
+
+      // Keep guide profile metadata for guide display; session availability is
+      // now owned by tourSessionSets/{setId}/slots.
       const payload: any = {
         tourTypeIds: this.selectedTourTypeIds,
         assignedDestinationIds: finalDestIds,
@@ -1142,10 +1165,7 @@ export class TourGuideManagementPage implements OnInit {
         assignedDestName: finalDestIds.length > 0
           ? this.allDestinations.find(d => d.id === finalDestIds[0])?.name || ''
           : '',
-        availabilitySlots: slotsWithCapacity,
       };
-
-      await updateDoc(doc(this.db, this.GUIDES_COLL, guideId), payload);
 
       // Update guideDestinations sub-collection
       const q = query(collection(this.db, this.GUIDE_DEST_COLL), where('guideId', '==', guideId));
@@ -1178,6 +1198,7 @@ export class TourGuideManagementPage implements OnInit {
       }
 
       this.applyFilters();
+      console.log('Created tour session set with id:', setId);
       this.overlay.show('Assignments saved successfully!');
       this.closeAssignModal();
 
@@ -1264,19 +1285,22 @@ export class TourGuideManagementPage implements OnInit {
         birthMonth: tourist.birthMonth || '',
         address: tourist.address || '',
         joinedAt: new Date().toISOString(),
+        status: 'Joined' as const,
       }));
 
       const docRef = await addDoc(collection(this.db, this.SESSIONS_COLL), {
-        touristName:   selectedTourists[0]?.name  || '',
-        email:         selectedTourists[0]?.email || '',
         guideName:     this.fullName(this.selectedGuide),
         guideId:       this.selectedGuide.id,
-        destination:   destination?.name || 'Unknown',
         destinationId: this.scheduleForm.destinationId,
-        tourDate:      this.formatTourDate(this.scheduleForm.tourDate),
+        destinationName: destination?.name || 'Unknown',
+        tourTypeId:     '',
+        tourTypeName:   '',
+        startTime:      new Date(`${this.scheduleForm.tourDate}T00:00:00`).toISOString(),
+        endTime:        '',
         tourists:      touristRecords,
         touristUids:   touristRecords.map((tourist) => tourist.uid).filter(Boolean),
-        status:        'active',
+        checkedInUids:  [],
+        status:        'pending',
         touristList:   touristRecords,
         createdAt:     new Date().toISOString(),
       });

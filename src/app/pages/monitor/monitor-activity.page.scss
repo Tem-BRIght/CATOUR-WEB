@@ -663,26 +663,26 @@ td {
   color: #27ae60;
 }
 
-/* MODAL */
+/* MODAL OVERLAY */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0,0,0,0.5);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
 }
 
+
 .modal-container.tourist-modal {
   background: white;
   border-radius: 16px;
-  width: 90%;
-  max-width: 550px;
-  max-height: 80vh;
+  width: 92%;
+  max-width: 650px;
+  max-height: 85vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -711,10 +711,16 @@ td {
   font-size: 24px;
   color: #7f8c8d;
   cursor: pointer;
-  line-height: 1;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
 }
 
 .modal-close:hover {
+  background: #f8f9fa;
   color: #2c3e50;
 }
 
@@ -723,6 +729,150 @@ td {
   overflow-y: auto;
   max-height: 60vh;
 }
+
+.session-summary {
+  background: #f8f9fa;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 25px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px 24px;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-label {
+  font-size: 12px;
+  color: #7f8c8d;
+  margin-bottom: 6px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.summary-value {
+  font-size: 16px;
+  color: #2c3e50;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: break-word;
+  padding-right: 5px;
+}
+
+.tourist-list-section {
+  margin-top: 20px;
+}
+
+.tourist-list-section h4 {
+  margin: 0 0 15px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+  border-bottom: 2px solid #3498db;
+  padding-bottom: 10px;
+}
+
+.tourist-table {
+  width: 100%;
+  min-width: 400px;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.tourist-table th {
+  background: #3498db;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 12px 15px;
+  text-align: left;
+}
+
+.tourist-table td {
+  padding: 12px 15px;
+  border-bottom: 1px solid #e9ecef;
+  font-size: 14px;
+  color: #2c3e50;
+  line-height: 1.5;
+}
+
+.tourist-table tr:last-child td {
+  border-bottom: none;
+}
+
+.tourist-table tr:hover {
+  background: #f1f9ff;
+}
+
+.reviewed-status,
+.pending-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.reviewed-status {
+  color: #16803c;
+  background: #dcfce7;
+}
+
+.pending-status {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.tourist-table td:first-child {
+  font-weight: 600;
+  color: #3498db;
+  width: 50px;
+  text-align: center;
+}
+
+.modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e9ecef;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.btn-close {
+  padding: 10px 24px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-close:hover {
+  background: #2980b9;
+}
+
+/* Loading Indicator */
+.loading-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 15px;
+  background: white;
+  border-radius: 8px;
+  margin-bottom: 15px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
 
 /* Tour Summary */
 .tour-summary {
@@ -756,6 +906,77 @@ td {
 /* Tourist List */
 .tourist-list-section {
   margin-top: 20px;
+}
+
+.tourist-list-section h4 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3e50;
+  border-bottom: 2px solid #3498db;
+  padding-bottom: 8px;
+}
+
+.tourist-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.tourist-table th {
+  background: #3498db;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 12px 15px;
+  text-align: left;
+}
+
+.tourist-table td {
+  padding: 12px 15px;
+  border-bottom: 1px solid #e9ecef;
+  font-size: 14px;
+  color: #2c3e50;
+}
+
+.tourist-table tr:last-child td {
+  border-bottom: none;
+}
+
+.tourist-table tr:hover {
+  background: #f1f9ff;
+}
+
+.tourist-table td:first-child {
+  font-weight: 600;
+  color: #3498db;
+  width: 50px;
+}
+
+.modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e9ecef;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.btn-close {
+  padding: 8px 24px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-close:hover {
+  background: #2980b9;
 }
 
 .tourist-list-section h4 {

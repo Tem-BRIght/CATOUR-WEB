@@ -16,13 +16,13 @@
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-details">
-          <span class="stat-label">{{ selectedPeriod === 'weekly' ? 'Total Tourists (Latest Week)' : 'Total Tourists (Latest Month)' }}</span>
-          <span class="stat-number">{{ totalTouristsToday }}</span>
-          <span class="stat-change positive" *ngIf="totalTouristsChange > 0">
-            +{{ totalTouristsChange }}%
+          <span class="stat-label">Total</span>
+          <span class="stat-number">{{ totalVisitsToday }}</span>
+          <span class="stat-change positive" *ngIf="totalVisitsChange > 0">
+            +{{ totalVisitsChange }}%
           </span>
-          <span class="stat-change stat-change--negative" *ngIf="totalTouristsChange < 0">
-            {{ totalTouristsChange }}%
+          <span class="stat-change stat-change--negative" *ngIf="totalVisitsChange < 0">
+            {{ totalVisitsChange }}%
           </span>
         </div>
       </div>
@@ -51,21 +51,21 @@
         </div>
 
         <div class="chart-container">
-          <p *ngIf="monthlyData.length === 0 || getTotalTourists() === 0"
+          <p *ngIf="monthlyData.length === 0 || (getTotalTourists() === 0 && getTotalTours() === 0)"
              class="empty-state empty-state--chart">
             No tourist data found for {{ selectedYear }}.
           </p>
 
-          <div class="bar-chart" *ngIf="getTotalTourists() > 0">
+          <div class="bar-chart" *ngIf="getTotalTourists() > 0 || getTotalTours() > 0">
             <div class="chart-bars">
               <div class="bar-group" *ngFor="let data of monthlyData">
                 <div class="bar tourist-bar"
-                     [style.height]="(data.tourists / getMaxTourists() * 150) + 'px'">
+                     [style.height]="(data.tourists / getChartScaleMax() * 150) + 'px'">
                   <span class="bar-value">{{ data.tourists }}</span>
                 </div>
 
                 <div class="bar tour-bar"
-                     [style.height]="(data.tours / getMaxTours() * 150) + 'px'">
+                     [style.height]="(data.tours / getChartScaleMax() * 150) + 'px'">
                   <span class="bar-value bar-value--tour">{{ data.tours }}</span>
                 </div>
               </div>
@@ -75,7 +75,7 @@
             </div>
           </div>
 
-          <div class="chart-legend" *ngIf="getTotalTourists() > 0">
+          <div class="chart-legend" *ngIf="getTotalTourists() > 0 || getTotalTours() > 0">
             <span>{{ selectedPeriod === 'weekly' ? 'Tourists and Tours by Week' : selectedPeriod === 'monthly' ? 'Tourists and Tours by Month' : 'Tourists and Tours by Year' }}</span>
           </div>
         </div>

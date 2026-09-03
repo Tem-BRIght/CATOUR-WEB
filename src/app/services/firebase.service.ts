@@ -40,7 +40,8 @@ const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.
 
 @Injectable({ providedIn: 'root' })
 export class FirebaseService {
-  private firestore: Firestore = getFirestore(firebaseApp);
+  public readonly db: Firestore = getFirestore(firebaseApp);
+  private get firestore(): Firestore { return this.db; }
   private storage = getStorage(firebaseApp);
 
   private normalizePath(path: string): string {

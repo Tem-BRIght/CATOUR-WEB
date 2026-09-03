@@ -20,9 +20,11 @@ interface TouristInfo {
   gender?: string;
   nationality?: string;
   religion?: string;
+  dateOfBirth?: string;
   age?: number | string;
   birthMonth?: string;
   address?: string;
+  status?: 'Joined' | 'Checked-In' | 'Cancelled';
 }
 
 /** Raw shape of a doc in the `sessions` collection (see sessionService.ts). */
@@ -56,8 +58,31 @@ interface TourActivity {
   id: string;
   destination: string;
   guide: string;
+  tourDate: string;
+  startTime: string;
+  endTime: string;
+  duration: string;
+  tourTypeName: string;
   status: 'Active' | 'Completed' | 'Cancelled';
+  rawStatus: string;
+  cancelReason: string;
   tourists: TouristInfo[];
+}
+
+interface TourDetailModal {
+  sessionId: string;
+  sessionStatus: 'Active' | 'Completed' | 'Cancelled' | 'On-going' | 'Overtime';
+  rawSessionStatus?: string;
+  cancelReason?: string;
+  name?: string;
+  email?: string;
+  tourTypeName: string;
+  destinations: string;
+  destination: string;
+  tourDate: string;
+  guideName: string;
+  tourists: number;
+  touristList: TouristInfo[];
 }
 
 type ActivityType = 'booking' | 'started' | 'completed' | 'checkin' | 'cancelled';
@@ -116,13 +141,14 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
   isSuperAdmin     = false;
   canViewLogs      = false;
   canViewAnalytics = false;
+  canUpdateSession = false;
 
   // UI state
   isLoading          = true;
   isActivityLoading  = true;
   isGeneratingReport = false;
   showTouristModal   = false;
-  selectedTour: TourActivity | null = null;
+  selectedTour: TourDetailModal | null = null;
 
   // Live data
   currentTours: TourActivity[]  = [];
@@ -176,6 +202,7 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
   setPermissions() {
     this.canViewLogs      = this.authService.hasAccess({ table: 'systemLogs',    action: 'read' });
     this.canViewAnalytics = this.authService.hasAccess({ table: 'analyticsData', action: 'read' });
+    this.canUpdateSession = this.authService.hasAccess({ table: 'session', action: 'update' });
   }
 
   // ─── Firestore loader ──────────────────────────────────────────────────────
@@ -263,12 +290,43 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
     };
   }
 
+  private formatTimeValue(value: string): string {
+    if (!value) return '—';
+    const date = new Date(value.includes('T') ? value : `1970-01-01T${value}:00`);
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+
+  private computeDuration(start: string, end: string): string {
+    if (!start || !end) return '';
+    const startMs = new Date(start).getTime();
+    const endMs = new Date(end).getTime();
+    if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) return '';
+    const diffMs = endMs - startMs;
+    const hours = Math.floor(diffMs / 3600000);
+    const mins = Math.floor((diffMs % 3600000) / 60000);
+    if (hours > 0) return `${hours} hr ${mins} min`;
+    return `${mins} min`;
+  }
+
   private mapTour(s: SessionDoc): TourActivity {
+    const start = s.startTime || s.createdAt || '';
+    const end = s.endTime || '';
+    const tourDate = start ? new Date(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    const rawStatus = s.status || 'pending';
+    const cancelReason = (s as any).cancelReason || '';
     return {
       id:          s.id,
       destination: s.destinationName,
       guide:       s.guideName,
+      tourDate,
+      startTime:   this.formatTimeValue(start),
+      endTime:     this.formatTimeValue(end),
+      duration:    this.computeDuration(start, end),
+      tourTypeName: (s as any).tourTypeName || '',
       status:      s.status === 'ended' ? 'Completed' : s.status === 'Cancelled' ? 'Cancelled' : 'Active',
+      rawStatus,
+      cancelReason,
       tourists:    s.tourists.map(t => ({
         uid: t.uid,
         name: t.name,
@@ -285,6 +343,60 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
         address: t.address || '',
       }))
     };
+  }
+
+  private async hydrateTourDetails(tour: TourActivity): Promise<TourActivity> {
+    if (!tour.tourists.length) return tour;
+
+    const hydratedTourists = await Promise.all(
+      tour.tourists.map(async (tourist) => {
+        const uid = tourist.uid || '';
+        if (!uid) return tourist;
+
+        try {
+          const userSnap = await this.firebaseService.getData(`users/${uid}`);
+          if (!userSnap || typeof userSnap !== 'object') return tourist;
+
+          const fullName = typeof userSnap.name === 'string' && userSnap.name.trim()
+            ? userSnap.name.trim()
+            : [userSnap.firstname, userSnap.firstName, userSnap.surname, userSnap.lastName]
+                .filter(Boolean)
+                .join(' ') || tourist.name || 'Tourist';
+
+          const dob = userSnap.dateOfBirth || tourist.dateOfBirth || '';
+          let age = tourist.age;
+          if (!age && dob) {
+            const birthDate = new Date(`${dob}T00:00:00`);
+            if (!Number.isNaN(birthDate.getTime())) {
+              const today = new Date();
+              let computedAge = today.getFullYear() - birthDate.getFullYear();
+              if (today.getMonth() < birthDate.getMonth() || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())) {
+                computedAge--;
+              }
+              age = computedAge > 0 ? String(computedAge) : '';
+            }
+          }
+
+          return {
+            ...tourist,
+            name: fullName,
+            email: userSnap.email || tourist.email || '',
+            gender: userSnap.gender || tourist.gender || '',
+            nationality: userSnap.nationality || tourist.nationality || '',
+            religion: userSnap.religion || tourist.religion || '',
+            address: userSnap.address || tourist.address || '',
+            dateOfBirth: dob,
+            age,
+            birthMonth: dob ? new Date(`${dob}T00:00:00`).toLocaleString('en-US', { month: 'long' }) : tourist.birthMonth || '',
+          };
+        } catch (err) {
+          console.warn('Failed to hydrate monitor tourist profile details:', err);
+          return tourist;
+        }
+      })
+    );
+
+    return { ...tour, tourists: hydratedTourists };
   }
 
   private parseTimestamp(value: any): number {
@@ -376,14 +488,34 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
 
   // ─── Modal ─────────────────────────────────────────────────────────────────
 
-  viewTourDetails(tour: TourActivity) {
-    this.selectedTour    = tour;
+  async viewTourDetails(tour: TourActivity) {
+    const hydratedTour = await this.hydrateTourDetails(tour);
+    this.selectedTour = {
+      sessionId: hydratedTour.id,
+      sessionStatus: hydratedTour.status,
+      rawSessionStatus: hydratedTour.rawStatus,
+      cancelReason: hydratedTour.cancelReason,
+      name: hydratedTour.tourists[0]?.name || 'Tourist',
+      email: hydratedTour.tourists[0]?.email || '',
+      tourTypeName: hydratedTour.tourTypeName || '—',
+      destinations: hydratedTour.destination || '—',
+      destination: hydratedTour.destination || '—',
+      tourDate: hydratedTour.tourDate,
+      guideName: hydratedTour.guide,
+      tourists: hydratedTour.tourists.length,
+      touristList: hydratedTour.tourists,
+    };
     this.showTouristModal = true;
   }
 
   closeModal() {
     this.showTouristModal = false;
     this.selectedTour    = null;
+  }
+
+  cancelSelectedSession() {
+    if (!this.selectedTour) return;
+    this.closeModal();
   }
 
   // ─── Report generation (real .xlsx via SheetJS) ────────────────────────────

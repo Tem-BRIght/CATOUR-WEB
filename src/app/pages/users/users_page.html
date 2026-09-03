@@ -32,6 +32,8 @@
           <tr>
             <th>Name</th>
             <th>Email</th>
+            <th>Role</th>
+            <th>Online</th>
             <th>Profile Completion</th>
             <th>Status</th>
             <th>Email Verified</th>
@@ -54,6 +56,17 @@
               </div>
             </td>
             <td>{{ user.email }}</td>
+            <td>
+              <span class="role-badge" [class.role-admin]="user.role === 'admin' || user.role === 'super-admin'" [class.role-guide]="user.role === 'tourguide'" [class.role-user]="!user.role || user.role === 'user'">
+                {{ user.role === 'admin' || user.role === 'super-admin' ? 'Admin' : user.role === 'tourguide' ? 'Guide' : 'Tourist' }}
+              </span>
+            </td>
+            <td>
+              <span class="online-indicator" [class.is-online]="user.status === 'online'">
+                <span class="online-dot"></span>
+                {{ user.status === 'online' ? 'Online' : 'Offline' }}
+              </span>
+            </td>
             <td>
               <span class="completion-label" [style.color]="getCompletionColor(getProfileCompletion(user))">
                 {{ getProfileCompletion(user) }}%
