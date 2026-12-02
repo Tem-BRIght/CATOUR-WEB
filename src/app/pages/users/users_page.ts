@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
@@ -8,9 +8,9 @@ import { FilterBarComponent } from '../../shared/components/filter-bar/filter-ba
 import { StatItem, StatsGridComponent } from '../../shared/components/stats-grid/stats-grid.component';
 import { initializeApp, getApps } from 'firebase/app';
 import {
-  getFirestore, collection, getDocs,
+  getFirestore, collection, onSnapshot,
   addDoc, doc, updateDoc, deleteDoc,
-  deleteField, Firestore, Timestamp
+  Firestore, Timestamp, Unsubscribe
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { environment } from '../../../environments/environment';
@@ -55,6 +55,7 @@ export interface UserAccount {
   role?: string;
   /** Online/offline status — derived from lastActive timestamp */
   status?: 'online' | 'offline';
+  lastActive?: any;
 }
 
 interface UserForm {
@@ -79,7 +80,7 @@ interface UserForm {
   standalone: true,
   imports: [CommonModule, FormsModule, AdminLayoutComponent, StatsGridComponent, FilterBarComponent, AdminModalComponent]
 })
-export class UsersPage implements OnInit {
+export class UsersPage implements OnInit, OnDestroy {
 
   private db: Firestore = getFirestore(firebaseApp);
 
@@ -120,6 +121,8 @@ export class UsersPage implements OnInit {
   // ── Data ──────────────────────────────────────────────────────────────────
   allUsers:      UserAccount[] = [];
   filteredUsers: UserAccount[] = [];
+  private usersUnsubscribe: Unsubscribe | null = null;
+  private userStatusTickId: ReturnType<typeof setInterval> | undefined;
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
   constructor(
@@ -131,6 +134,13 @@ export class UsersPage implements OnInit {
     this.isSuperAdmin = this.authService.isSuperAdmin();
     this.setPermissions();
     this.loadUsers();
+    this.userStatusTickId = setInterval(() => this.refreshUserStatuses(), 30_000);
+  }
+
+  ngOnDestroy(): void {
+    this.usersUnsubscribe?.();
+    this.usersUnsubscribe = null;
+    if (this.userStatusTickId) clearInterval(this.userStatusTickId);
   }
 
   // ── Permissions ───────────────────────────────────────────────────────────
@@ -168,8 +178,10 @@ export class UsersPage implements OnInit {
     }
 
     try {
-      const snapshot = await getDocs(collection(this.db, 'users'));
-      const nextUsers = snapshot.docs
+      this.usersUnsubscribe?.();
+      let authStatusesSynced = false;
+      this.usersUnsubscribe = onSnapshot(collection(this.db, 'users'), async (snapshot) => {
+        const nextUsers = snapshot.docs
         .filter(d => {
           const role: string = (d.data()['role'] ?? '').toLowerCase();
           // Only list genuine user accounts. Tour guides/admins use dedicated pages.
@@ -181,6 +193,7 @@ export class UsersPage implements OnInit {
             ? data['address']
             : (data['address']?.full || '');
           const normalizedAddress = this.normalizeAddressValue(data['addressStructured'] ?? data['address']);
+          const status = this.deriveUserOnlineStatus(data);
           return {
             id:                d.id,
             firstname:         data['name']?.firstname   ?? '',
@@ -204,19 +217,29 @@ export class UsersPage implements OnInit {
             deletionStatus:    data['deletionStatus']   ?? 'active',
             deletionAt:        data['deletionAt']        ?? null,
             role:              data['role']              ?? '',
+            lastActive:        data['lastActive']        ?? data['lastActiveAt'] ?? data['lastSeen'] ?? data['lastSeenAt'] ?? null,
+            status,
           } as UserAccount;
         });
 
-      this.allUsers = nextUsers;
-      this.applyFilters();
-      await this.offlineCacheService.setCache('users_page_users', nextUsers, 24 * 60 * 60 * 1000);
+        this.allUsers = nextUsers;
+        this.applyFilters();
+        await this.offlineCacheService.setCache('users_page_users', nextUsers, 24 * 60 * 60 * 1000);
 
-      // Sync Auth `emailVerified` state for each user (so Admin UI matches Auth)
-      try {
-        await this.syncAuthVerifiedStatuses(this.allUsers);
-      } catch (syncErr) {
-        console.warn('[UsersPage] Failed to sync Auth verification statuses:', syncErr);
-      }
+        // Auth verification is reconciled once; subsequent Firestore changes
+        // arrive through this listener without repeating one callable per user.
+        if (!authStatusesSynced) {
+          authStatusesSynced = true;
+          try {
+            await this.syncAuthVerifiedStatuses(this.allUsers);
+          } catch (syncErr) {
+            console.warn('[UsersPage] Failed to sync Auth verification statuses:', syncErr);
+          }
+        }
+      }, (err) => {
+        this.errorMessage = 'Failed to load users. Please try again.';
+        console.error('[UsersPage] Firestore users listener failed.', err);
+      });
     } catch (err) {
       const cached = await this.offlineCacheService.getCache<UserAccount[]>('users_page_users');
       if (cached && cached.length > 0) {
@@ -280,18 +303,21 @@ export class UsersPage implements OnInit {
 
   // ── Firestore: update ─────────────────────────────────────────────────────
   private async firestoreUpdate(id: string, form: UserForm): Promise<void> {
-    await updateDoc(doc(this.db, 'users', id), {
-      name: { firstname: form.firstname, surname: form.surname, suffix: form.suffix },
-      nickname:          form.nickname,
-      email:             form.email,
-      contactNumber:     deleteField(),
-      address:           form.address.trim(),
-      gender:            form.gender,
-      dateOfBirth:       form.dateOfBirth,
-      nationality:       form.nationality,
-      emailVerified:     form.isEmailVerified,
-      religion:          form.religion,
-      isFullyRegistered: this.isUserFullyRegistered(form),
+    const functions = getFunctions(firebaseApp, 'us-central1');
+    const updateUser = httpsCallable(functions, 'updateUserByAdmin');
+    await updateUser({
+      targetUid: id,
+      email: form.email.trim(),
+      firstname: form.firstname.trim(),
+      surname: form.surname.trim(),
+      suffix: form.suffix,
+      nickname: form.nickname,
+      address: form.address.trim(),
+      gender: form.gender,
+      dateOfBirth: form.dateOfBirth,
+      nationality: form.nationality,
+      religion: form.religion,
+      emailVerified: form.isEmailVerified,
     });
   }
 
@@ -316,20 +342,23 @@ export class UsersPage implements OnInit {
 
   // ── Computed stats ────────────────────────────────────────────────────────
   get totalUsers(): number {
-    return this.allUsers.length;
+    return this.allUsers.filter((u: UserAccount) => u.deletionStatus !== 'scheduled').length;
   }
 
   get activeUsersCount(): number {
-    return this.allUsers.filter((u: UserAccount) => u.isFullyRegistered).length;
+    return this.allUsers.filter((u: UserAccount) => u.isFullyRegistered && u.deletionStatus !== 'scheduled').length;
   }
 
   get completedProfileUsersCount(): number {
-    return this.allUsers.filter((u: UserAccount) => this.getProfileCompletion(u) === 100).length;
+    return this.allUsers.filter((u: UserAccount) =>
+      u.deletionStatus !== 'scheduled' &&
+      this.getProfileCompletion(u) === 100
+    ).length;
   }
 
   get userStats(): StatItem[] {
     return [
-      { label: 'Total Users', value: this.totalUsers, change: 'All complete' },
+      { label: 'Total Users', value: this.totalUsers, change: 'All users' },
       { label: 'Fully complete', value: this.completedProfileUsersCount, change: 'Profile complete' }
     ];
   }
@@ -415,6 +444,41 @@ export class UsersPage implements OnInit {
     };
   }
 
+  private deriveUserOnlineStatus(data: Record<string, any>): 'online' | 'offline' {
+    if (String(data['status'] ?? '').trim().toLowerCase() === 'offline') {
+      return 'offline';
+    }
+
+    const raw = data['lastActive'] ?? data['lastActiveAt'] ?? data['lastSeen'] ?? data['lastSeenAt'] ?? null;
+    if (!raw) return 'offline';
+
+    const asDate = raw instanceof Date ? raw :
+      raw?.toDate ? raw.toDate() : new Date(raw);
+
+    if (!(asDate instanceof Date) || Number.isNaN(asDate.getTime())) {
+      return 'offline';
+    }
+
+    const now = Date.now();
+    const diffMs = now - asDate.getTime();
+    const FIVE_MIN_MS = 5 * 60 * 1000;
+    return diffMs >= 0 && diffMs <= FIVE_MIN_MS ? 'online' : 'offline';
+  }
+
+  private refreshUserStatuses(): void {
+    if (this.allUsers.length === 0) return;
+
+    let changed = false;
+    this.allUsers = this.allUsers.map(user => {
+      const status = this.deriveUserOnlineStatus({ lastActive: user.lastActive, status: user.status });
+      if (status === user.status) return user;
+      changed = true;
+      return { ...user, status };
+    });
+
+    if (changed) this.applyFilters();
+  }
+
   // ── Filters ───────────────────────────────────────────────────────────────
   applyFilters() {
     let result = [...this.allUsers];
@@ -424,11 +488,12 @@ export class UsersPage implements OnInit {
         u.firstname.toLowerCase().includes(term) ||
         u.surname.toLowerCase().includes(term)   ||
         u.email.toLowerCase().includes(term)     ||
-        u.nickname?.toLowerCase().includes(term) 
+        u.nickname?.toLowerCase().includes(term)
       );
     }
     if (this.filterStatus === 'complete')   { result = result.filter(u =>  u.isFullyRegistered); }
     if (this.filterStatus === 'incomplete') { result = result.filter(u => !u.isFullyRegistered); }
+    result = result.filter(u => u.deletionStatus !== 'scheduled');
     this.filteredUsers = result;
     this.totalItems    = result.length;
     this.currentPage   = 1;

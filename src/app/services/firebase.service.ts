@@ -146,7 +146,7 @@ export class FirebaseService {
   }
 
   /** Subscribe to document or collection changes and return unsubscribe */
-  onValue(path: string, callback: (data: any) => void): () => void {
+  onValue(path: string, callback: (data: any) => void, onError?: (error: Error) => void): () => void {
     const normalized = this.normalizePath(path);
     const parts = normalized.split('/').filter(Boolean);
     if (parts.length === 0) {
@@ -157,7 +157,7 @@ export class FirebaseService {
       const docRef = this.getDocRef(path);
       const unsubscribe = onSnapshot(docRef, snapshot => {
         callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
-      });
+      }, onError);
       return unsubscribe;
     }
 
@@ -168,7 +168,7 @@ export class FirebaseService {
         data[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
       });
       callback(data);
-    });
+    }, onError);
     return unsubscribe;
   }
 

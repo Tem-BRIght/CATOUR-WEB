@@ -19,7 +19,8 @@ import { OverlayService } from '../../../services/overlay.service';
 export class SupportTicketsPage implements OnInit, OnDestroy {
   isSuperAdmin = false;
   tickets: any[] = [];
-  isLoading = false;
+  isLoading = true;
+  hasLoaded = false;
   selectedFilter: 'all' | 'open' | 'assigned' | 'resolved' = 'all';
   selectedCategory = 'all';
   searchQuery = '';
@@ -38,10 +39,17 @@ export class SupportTicketsPage implements OnInit, OnDestroy {
   ngOnInit() {
     this.isSuperAdmin = this.authService.isSuperAdmin();
     this.unsub = this.support.listenTickets((data: any) => {
-      if (!data) { this.tickets = []; return; }
+      if (!data) {
+        this.tickets = [];
+        this.hasLoaded = true;
+        this.isLoading = false;
+        return;
+      }
       // data may be an object map or array; normalize to array
       if (Array.isArray(data)) this.tickets = data;
       else this.tickets = Object.values(data).sort((a: any, b: any) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      this.hasLoaded = true;
+      this.isLoading = false;
     });
   }
 

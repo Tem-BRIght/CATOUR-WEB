@@ -646,23 +646,23 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
         const generatedAt = new Date().toLocaleString();
 
         const summaryRows = [
-          ['TOURIST & TOUR ANALYTICS REPORT'],
+          ['INDIVIDUALS & GROUP TOURS ANALYTICS REPORT'],
           [`Generated: ${generatedAt}`],
           [`Period: ${this.selectedPeriod} — Year: ${this.selectedYear}`],
           ['Metric', 'Value'],
           ['Total (Latest Month)', this.totalTouristsToday],
           ['Monthly Growth', `${this.monthlyGrowth}%`],
           ['Most Popular Destination', `${this.mostPopular} (${this.mostPopularCount} visits)`],
-          ['Total Tourists (selected range)', this.getTotalTourists()],
+          ['Total Individuals (selected range)', this.getTotalTourists()],
         ];
 
         const monthlyRows = [
-          ['Month', 'Tourists', 'Tours', 'Growth %'],
+          ['Month', 'Individuals', 'Group Tours', 'Growth %'],
           ...this.monthlyData.map(m => [m.month, m.tourists, m.tours, m.growth]),
         ];
 
         const destRows = [
-          ['Destination', 'Tourists', 'Tours', 'Growth', 'Trend'],
+          ['Destination', 'Individuals', 'Group Tours', 'Growth', 'Trend'],
           ...this.topDestinations.map(d => [d.name, d.tourists, d.tours, d.growth, d.trend]),
         ];
 
@@ -702,8 +702,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       const monthlySheet = XLSX.utils.json_to_sheet(
         this.monthlyData.map(m => ({
           Month: m.month,
-          Tourists: m.tourists,
-          Tours: m.tours,
+          Individuals: m.tourists,
+          'Group Tours': m.tours,
           'Growth %': m.growth,
         }))
       );
@@ -712,8 +712,8 @@ export class NumberOfTouristPage implements OnInit, OnDestroy {
       const destSheet = XLSX.utils.json_to_sheet(
         this.topDestinations.map(d => ({
           Destination: d.name,
-          Tourists: d.tourists,
-          Tours: d.tours,
+          Individuals: d.tourists,
+          'Group Tours': d.tours,
           Growth: d.growth,
           Trend: d.trend,
         }))

@@ -74,6 +74,9 @@
         </tr>
       </thead>
       <tbody>
+        <tr *ngIf="!hasLoaded">
+          <td colspan="8" class="empty-cell">Loading support tickets...</td>
+        </tr>
         <tr *ngFor="let t of filteredTickets; let i = index">
           <td>{{ i + 1 }}</td>
           <td>
@@ -109,6 +112,7 @@
                 class="actions-menu-trigger"
                 aria-label="More actions"
                 (click)="toggleMenu(t.id, $event)"
+                [disabled]="isLoading"
               >⋯</button>
 
               <div
@@ -117,14 +121,14 @@
                 [style.top.px]="menuCoords.top"
                 [style.left.px]="menuCoords.left"
               >
-                <button type="button" (click)="setStatus(t, 'in-progress')">In-Progress</button>
-                <button type="button" (click)="setStatus(t, 'resolved')">Mark Resolved</button>
-                <button type="button" class="danger" (click)="deleteTicket(t)">Delete</button>
+                <button type="button" (click)="setStatus(t, 'in-progress')" [disabled]="isLoading">In-Progress</button>
+                <button type="button" (click)="setStatus(t, 'resolved')" [disabled]="isLoading">Mark Resolved</button>
+                <button type="button" class="danger" (click)="deleteTicket(t)" [disabled]="isLoading">Delete</button>
               </div>
             </div>
           </td>
         </tr>
-        <tr *ngIf="filteredTickets.length === 0">
+        <tr *ngIf="hasLoaded && filteredTickets.length === 0">
           <td colspan="8" class="empty-cell">No support tickets match your filters.</td>
         </tr>
       </tbody>

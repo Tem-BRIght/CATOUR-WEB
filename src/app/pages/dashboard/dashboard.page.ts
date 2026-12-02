@@ -227,6 +227,12 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
   // Google Maps state
   private map: any = null;
   private mapMarkers: any[] = [];
+  private readonly destinationPinIcon = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
+<svg width="40" height="50" viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg">
+  <path d="M20 1C9.5 1 1 9.4 1 19.7 1 33.6 20 49 20 49s19-15.4 19-29.3C39 9.4 30.5 1 20 1z" fill="#1555ad" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="20" cy="19.5" r="9" fill="#ffffff"/>
+  <path d="M20 14.2c-2.8 0-5 2.2-5 5 0 3.7 5 9 5 9s5-5.3 5-9c0-2.8-2.2-5-5-5zm0 6.8a1.8 1.8 0 110-3.6 1.8 1.8 0 010 3.6z" fill="#1555ad"/>
+</svg>`.trim())}`;
 
   // Stats
   totalTourists: number = 0;
@@ -698,9 +704,9 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
         map: this.map!,
         title: dest.title || dest.name || dest.id || 'Destination',
         icon: {
-          url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png',
-          scaledSize: new (window as any).google.maps.Size(32, 32),
-          anchor: new (window as any).google.maps.Point(16, 32)
+          url: this.destinationPinIcon,
+          scaledSize: new (window as any).google.maps.Size(38, 48),
+          anchor: new (window as any).google.maps.Point(19, 46)
         },
         label: scannedCount > 0 ? {
           text: `${scannedCount}`,

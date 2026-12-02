@@ -49,14 +49,18 @@ interface Session {
   destination: string;
   destinations: string;
   tourTypeName: string;
+  tourTypeId?: string;
   tourDate: string;
   startTime: string;
   endTime: string;
   duration: string;
   tourists: number;
+  checkedInCount: number;
   status: 'On-going' | 'Overtime' | 'Completed' | 'Cancelled';
   rawStatus?: 'pending' | 'active' | 'ended' | 'Cancelled';
+  setId?: string;
   slotKey?: string;
+  qrGeneratedAt?: string;
   cancelReason?: string;
   touristList?: Tourist[];
   createdAt?: string;
@@ -133,6 +137,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
   selectedTourist: TouristInfo | null = null;
   showCancelModal = false;
   cancelSessionId: string | null = null;
+  // Set when the modal is used to cancel a published slot that has no session
+  // doc yet (cancelSlotSession) — null when cancelling a real session doc.
+  cancelSlot: AvailableSlot | null = null;
   cancelReason = '';
 
   // Filters
@@ -152,6 +159,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
   // ─── NEW: Available slots ──────────────────────────────────────────────────
   availableSlots: AvailableSlot[] = [];
   allTourTypes: TourTypeOption[] = [];
+  // id → display name for destinations, kept live by the destinations
+  // subscription so the Tourist Information modal can show the full list.
+  destinationNamesById = new Map<string, string>();
   showSlotSessionModal = false;
   selectedSlot: AvailableSlot | null = null;
   slotSessionForm = {
@@ -160,8 +170,13 @@ export class TourGuidePage implements OnInit, OnDestroy {
   };
 
   private SessionSub?: Subscription;
+  private TourTypeSub?: Subscription;
+  private DestinationSub?: Subscription;
   private statusRefreshInterval?: ReturnType<typeof setInterval>;
   private db: any; // Firestore instance
+  private sessionLoadVersion = 0;
+  private sessionSnapshotVersion = 0;
+  private availabilityLoadVersion = 0;
 
   // ─── Collection path in Firestore ─────────────────────────────────────────
   private readonly COLLECTION = 'sessions';
@@ -203,6 +218,8 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.SessionSub?.unsubscribe();
+    this.TourTypeSub?.unsubscribe();
+    this.DestinationSub?.unsubscribe();
     if (this.statusRefreshInterval) clearInterval(this.statusRefreshInterval);
   }
 
@@ -213,6 +230,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
    */
   loadSession() {
     this.isLoading = true;
+    const loadVersion = ++this.sessionLoadVersion;
 
     // Tear down any previous subscription before creating a new one to
     // avoid leaking multiple listeners when this method is called
@@ -226,7 +244,9 @@ export class TourGuidePage implements OnInit, OnDestroy {
       .listenToCollectionQuery(this.COLLECTION, { maxItems: 500 })
       .subscribe({
         next: async (data: Record<string, any> | null) => {
+          const snapshotVersion = ++this.sessionSnapshotVersion;
           const feedbackSnapshot = await getDocs(collection(this.db, 'feedback'));
+          if (loadVersion !== this.sessionLoadVersion || snapshotVersion !== this.sessionSnapshotVersion) return;
           const reviewedKeys = new Set(feedbackSnapshot.docs.map((feedbackDoc) => {
             const feedback = feedbackDoc.data() as any;
             return `${feedback.sessionId}_${feedback.touristId}`;
@@ -238,6 +258,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
               const raw = data[key];
               return this.mapSession({ ...raw, id: key }, reviewedKeys);
             })
+              .filter((session) => !session.setId || !!session.qrGeneratedAt)
               .sort((a, b) => this.compareSession(a, b));
           }
 
@@ -277,11 +298,36 @@ export class TourGuidePage implements OnInit, OnDestroy {
       latestEntryByUid.set(uid, latest);
     });
 
-    const touristEntries: Tourist[] = rawTourists.map((t: any) => {
+    // Latest roster entry wins. A tourist who cancels then re-joins has BOTH
+    // a Cancelled and a newer Joined entry (the app appends on re-join), and
+    // legacy cancelled-uid arrays keep listing their uid. Those arrays are
+    // metadata only — they must never override an active latest entry
+    // (same rule as the tourist app's sessionService).
+    const cancelledUidSet = new Set<string>(this.getEffectiveCancelledUids(rawTourists, [
+      raw.cancelledUids,
+      raw.cancelledUserIds,
+    ]));
+
+    // One row per tourist: the LATEST entry (the stale Cancelled row stays in
+    // the roster next to the fresh Joined one after a re-join).
+    const seenRosterUids = new Set<string>();
+    const touristEntries: Tourist[] = rawTourists
+      .filter((t: any) => {
+        const entryUid = typeof t?.uid === 'string' ? t.uid : '';
+        if (!entryUid) return true;
+        if (seenRosterUids.has(entryUid)) return false;
+        seenRosterUids.add(entryUid);
+        return true;
+      })
+      .map((t: any) => {
+        const entryUid = typeof t?.uid === 'string' ? t.uid : '';
+        return (entryUid ? latestEntryByUid.get(entryUid) : null) || t;
+      })
+      .map((t: any) => {
       const uid = typeof t?.uid === 'string' ? t.uid : '';
       const latestEntry = uid ? (latestEntryByUid.get(uid) || t) : t;
       const latestStatus = latestEntry?.status || 'Pending';
-      const isCancelled = latestStatus === 'Cancelled';
+      const isCancelled = latestStatus === 'Cancelled' || cancelledUidSet.has(uid);
 
       // Handle name that might be an object or string
       let touristName = '';
@@ -314,6 +360,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
         cancelledAt: t.cancelledAt ?? '',
       };
     });
+    const activeTouristEntries = touristEntries.filter((tourist) => tourist.status !== 'Cancelled');
 
     // Real session docs also have no `tourDate` field — only `startTime`
     // (an ISO string). Without this fallback the Tour Date column is blank
@@ -335,19 +382,36 @@ export class TourGuidePage implements OnInit, OnDestroy {
       destination: destinations,
       destinations,
       tourTypeName: raw.tourTypeName ?? raw.tourType ?? '',
+      tourTypeId: raw.tourTypeId ?? '',
       tourDate,
       startTime:    raw.startTime ?? '',
       endTime:      raw.endTime ?? '',
       duration:     this.formatDuration(raw.startTime, raw.endTime),
-      tourists:    touristEntries.length || (typeof raw.tourists === 'number' ? raw.tourists : 0),
+      // When a roster exists it is the source of truth (it already excludes
+      // Cancelled entries). Only fall back to the uid lists when the roster
+      // is absent (partial-sync sessions) — otherwise a fully-cancelled
+      // roster would fall through to the uid list and over-count.
+      tourists:    rawTourists.length > 0
+        ? activeTouristEntries.length
+        : (Array.isArray(raw.touristUids)
+          ? raw.touristUids.filter((uid: string) => !cancelledUidSet.has(uid)).length
+          : 0)
+          || (typeof raw.tourists === 'number' ? Math.max(0, raw.tourists - cancelledUidSet.size) : 0),
+      // Actual attendance: tourists whose latest registration is Checked-In.
+      // Falls back to checkedInUids when the roster is unavailable.
+      checkedInCount: touristEntries.length > 0
+        ? touristEntries.filter((tourist) => tourist.status === 'Checked-In').length
+        : (Array.isArray(raw.checkedInUids) ? raw.checkedInUids.length : 0),
       status:      this.mapSessionStatus(raw.status, raw.endTime),
       rawStatus:   raw.status,
+      setId:       raw.setId ?? '',
       slotKey:     raw.slotKey ?? '',
+      qrGeneratedAt: raw.qrGeneratedAt ?? '',
       cancelReason: raw.cancelReason ?? '',
       touristList: touristEntries,
       createdAt:   raw.createdAt ?? '',
       touristUids: Array.isArray(raw.touristUids) ? raw.touristUids : [],
-      cancelledUids: Array.isArray(raw.cancelledUids) ? raw.cancelledUids : [],
+      cancelledUids: [...cancelledUidSet],
       checkedInUids: Array.isArray(raw.checkedInUids) ? raw.checkedInUids : [],
     };
   }
@@ -402,8 +466,11 @@ export class TourGuidePage implements OnInit, OnDestroy {
   // ─── NEW: Load available slots from tourGuides ────────────────────────────
 
   async loadAvailableSlots() {
+    const loadVersion = ++this.availabilityLoadVersion;
     try {
-      this.availableSlots = await this.loadSessionSetSlots();
+      const slots = await this.loadSessionSetSlots();
+      if (loadVersion !== this.availabilityLoadVersion) return;
+      this.availableSlots = slots;
       return;
       /*
       // Load tour types if not already loaded
@@ -546,6 +613,60 @@ export class TourGuidePage implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Uids whose *latest* roster entry is 'Cancelled'. A tourist who cancels
+   * from the app may only have their roster entry flipped to 'Cancelled' —
+   * the slot/session cancelled-uid arrays are never updated — so the roster
+   * is a cancellation source too. Uses latest-entry-per-uid so a tourist
+   * who cancels and then re-joins (latest entry 'Joined') is not excluded.
+   */
+  private getRosterCancelledUids(tourists: unknown): string[] {
+    if (!Array.isArray(tourists)) return [];
+    const latestByUid = new Map<string, any>();
+    tourists.forEach((tourist: any) => {
+      const uid = typeof tourist?.uid === 'string' ? tourist.uid : '';
+      if (!uid) return;
+      const prev = latestByUid.get(uid);
+      const prevTime = prev ? String(prev.joinedAt || prev.cancelledAt || prev.updatedAt || prev.createdAt || '') : '';
+      const time = String(tourist.joinedAt || tourist.cancelledAt || tourist.updatedAt || tourist.createdAt || '');
+      if (!prev) { latestByUid.set(uid, tourist); return; }
+      if (!prevTime && time) { latestByUid.set(uid, tourist); return; }
+      if (!time) return; // keep the earlier entry
+      if (new Date(time).getTime() >= new Date(prevTime).getTime()) latestByUid.set(uid, tourist);
+    });
+    return [...latestByUid.entries()]
+      .filter(([, tourist]) => tourist?.status === 'Cancelled')
+      .map(([uid]) => uid);
+  }
+
+  /**
+   * Effective cancelled uids for a roster: uids whose LATEST roster entry is
+   * 'Cancelled', plus legacy cancelled-uid array entries — but only for uids
+   * with no active latest roster entry. A tourist who cancelled and then
+   * re-joined has a fresh 'Joined' entry, and the stale array entry (the app
+   * keeps cancelledUids as metadata) must never override it.
+   */
+  private getEffectiveCancelledUids(tourists: unknown, cancelledUidArrays: unknown[]): string[] {
+    const rosterCancelled = new Set<string>(this.getRosterCancelledUids(tourists));
+    const activeRosterUids = new Set<string>();
+    if (Array.isArray(tourists)) {
+      tourists.forEach((tourist: any) => {
+        const uid = typeof tourist?.uid === 'string' ? tourist.uid : '';
+        if (!uid || rosterCancelled.has(uid)) return;
+        activeRosterUids.add(uid);
+      });
+    }
+    const effective = new Set<string>(rosterCancelled);
+    (Array.isArray(cancelledUidArrays) ? cancelledUidArrays : []).forEach((uids) => {
+      if (!Array.isArray(uids)) return;
+      (uids as unknown[]).forEach((value) => {
+        const uid = typeof value === 'string' ? value : String(value ?? '');
+        if (uid && !activeRosterUids.has(uid)) effective.add(uid);
+      });
+    });
+    return [...effective];
+  }
+
   private async loadSessionSetSlots(): Promise<AvailableSlot[]> {
     const [setsSnap, sessionsSnap] = await Promise.all([
       getDocs(query(collection(this.db, 'tourSessionSets'), where('status', '==', 'published'))),
@@ -560,11 +681,42 @@ export class TourGuidePage implements OnInit, OnDestroy {
       slotsSnap.docs.forEach((slotDoc) => {
         const slot = slotDoc.data() as any;
         if (!slot.date || slot.date < new Date().toISOString().slice(0, 10)) return;
-        const sessionId = `set-${setDoc.id}-${slotDoc.id}`;
-        const session = sessions.get(sessionId);
-        const joinedUserIds = Array.isArray(slot.joinedUserIds) ? slot.joinedUserIds : [];
+        const sessionEntry = Array.from(sessions.entries()).find(([, sessionData]) =>
+          String(sessionData.setId || '') === setDoc.id &&
+          String(sessionData.slotId || '') === slotDoc.id
+        );
+        const legacySessionId = `set-${setDoc.id}-${slotDoc.id}`;
+        const sessionId = sessionEntry?.[0] || legacySessionId;
+        const session = sessionEntry?.[1] || sessions.get(legacySessionId);
+        if (session?.qrGeneratedAt) return;
         const tourists = Array.isArray(session?.tourists) ? session.tourists : [];
-        const activeTourists = tourists.filter((tourist: any) => tourist.status !== 'Cancelled');
+        const rosterCancelledUids = this.getRosterCancelledUids(tourists);
+        // Latest roster entry wins: a tourist who cancelled and re-joined has
+        // a fresh Joined entry, so stale slot/session cancelled-uid arrays
+        // must not exclude them again. Array uids still count as cancelled
+        // when the tourist has no active roster entry (metadata-only
+        // cancellations, partial-sync rosters).
+        const cancelledUids = new Set<string>(this.getEffectiveCancelledUids(tourists, [
+          slot?.cancelledUids,
+          slot?.cancelledUserIds,
+          session?.cancelledUids,
+          session?.cancelledUserIds,
+        ]));
+        const joinedUserIds = (Array.isArray(slot.joinedUserIds) ? slot.joinedUserIds : [])
+          .filter((uid: string) => !cancelledUids.has(uid));
+        const activeTourists = tourists.filter((tourist: any) =>
+          tourist.status !== 'Cancelled' && !cancelledUids.has(String(tourist.uid || ''))
+        );
+        const activeUids = (Array.isArray(session?.touristUids) ? session.touristUids : [])
+          .filter((uid: string) => !cancelledUids.has(uid));
+        // Roster may be empty in partial-sync states (e.g. the slot reservation
+        // succeeded but the session roster write was rejected by rules) — fall
+        // back to the session's uid list so Joined/Spots Left still reflect
+        // the tourists who actually registered.
+        const hasSessionRoster = tourists.length > 0 || Array.isArray(session?.touristUids);
+        const joinedCount = hasSessionRoster
+          ? Math.max(activeTourists.length, activeUids.length, joinedUserIds.length)
+          : Math.max(0, Number(slot.bookedCount || 0) - cancelledUids.size);
         const maxSpots = Number(slot.maxSpots || 0);
         result.push({
           guideId: String(set.guideId || ''),
@@ -575,17 +727,21 @@ export class TourGuidePage implements OnInit, OnDestroy {
           endTime: String(slot.endTime || ''),
           duration: this.formatDuration(`${slot.date}T${slot.startTime}:00`, `${slot.date}T${slot.endTime}:00`),
           maxSpots,
-          sessionCount: activeTourists.length || Number(slot.bookedCount || 0),
-          availableSpots: Math.max(0, maxSpots - (activeTourists.length || Number(slot.bookedCount || 0))),
+          sessionCount: joinedCount,
+          availableSpots: Math.max(0, maxSpots - joinedCount),
           setId: setDoc.id,
           slotId: slotDoc.id,
-          sessionId: session ? sessionId : undefined,
-          joinedTourists: activeTourists.length,
+          sessionId,
+          joinedTourists: joinedCount,
           joinedUserIds,
-          cancelledUserIds: Array.isArray(session?.cancelledUids) ? session.cancelledUids : [],
+          cancelledUserIds: [...cancelledUids],
           checkedInUids: Array.isArray(session?.checkedInUids) ? session.checkedInUids : [],
-          touristNames: activeTourists.map((tourist: any) => tourist.name).filter(Boolean),
-          cancelledNames: tourists.filter((tourist: any) => tourist.status === 'Cancelled').map((tourist: any) => tourist.name).filter(Boolean),
+          touristNames: activeTourists.map((tourist: any) => tourist.name).filter(Boolean)
+            || (activeUids.length > 0 ? ['[Session data pending sync]'] : []),
+          cancelledNames: tourists
+            .filter((tourist: any) => rosterCancelledUids.includes(String(tourist?.uid || '')))
+            .map((tourist: any) => tourist.name)
+            .filter(Boolean),
         });
       });
     }));
@@ -618,28 +774,53 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   private async loadTourTypes() {
     try {
-      const [tourTypeSnapshot, destinationSnapshot] = await Promise.all([
-        getDocs(collection(this.db, 'tourTypes')),
-        getDocs(collection(this.db, 'destinations')),
-      ]);
-      const destinationTypeIds = new Map<string, string[]>();
-      destinationSnapshot.docs.forEach(doc => {
-        const ids = normalizeTourTypeIds(doc.data()['tourTypeIds']);
-        ids.forEach(typeId => {
-          const destinations = destinationTypeIds.get(typeId) || [];
-          destinations.push(doc.id);
-          destinationTypeIds.set(typeId, destinations);
-        });
-      });
+      this.TourTypeSub?.unsubscribe();
+      this.DestinationSub?.unsubscribe();
+      let tourTypesData: Record<string, any> = {};
+      let destinationsData: Record<string, any> = {};
 
-      this.allTourTypes = tourTypeSnapshot.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data()['name'] || 'Unknown',
-        destinationIds: Array.from(new Set([
-          ...(Array.isArray(doc.data()['destinations']) ? doc.data()['destinations'] : []),
-          ...(destinationTypeIds.get(doc.id) || []),
-        ])),
-      }));
+      const rebuildTourTypes = () => {
+        const destinationTypeIds = new Map<string, string[]>();
+        Object.entries(destinationsData).forEach(([destinationId, destination]) => {
+          const ids = normalizeTourTypeIds(destination?.tourTypeIds);
+          ids.forEach(typeId => {
+            const destinations = destinationTypeIds.get(typeId) || [];
+            destinations.push(destinationId);
+            destinationTypeIds.set(typeId, destinations);
+          });
+        });
+
+        this.allTourTypes = Object.entries(tourTypesData).map(([id, tourType]) => ({
+          id,
+          name: tourType?.name || 'Unknown',
+          destinationIds: Array.from(new Set([
+            ...(Array.isArray(tourType?.destinations) ? tourType.destinations : []),
+            ...(destinationTypeIds.get(id) || []),
+          ])),
+        }));
+        this.destinationNamesById = new Map(
+          Object.entries(destinationsData).map(([destinationId, destination]) => [
+            destinationId,
+            String((destination as any)?.title || (destination as any)?.name || ''),
+          ]),
+        );
+        void this.loadAvailableSlots();
+      };
+
+      this.TourTypeSub = this.firebaseService.listenToData('tourTypes').subscribe({
+        next: (data) => {
+          tourTypesData = data || {};
+          rebuildTourTypes();
+        },
+        error: (err) => console.error('Failed to listen for tour type updates:', err),
+      });
+      this.DestinationSub = this.firebaseService.listenToData('destinations').subscribe({
+        next: (data) => {
+          destinationsData = data || {};
+          rebuildTourTypes();
+        },
+        error: (err) => console.error('Failed to listen for destination updates:', err),
+      });
     } catch (err) {
       console.error('Failed to load tour types:', err);
       this.allTourTypes = [];
@@ -706,7 +887,16 @@ export class TourGuidePage implements OnInit, OnDestroy {
     const normalizeName = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
     const fallbackName = normalizeName(touristName);
 
-    if (fallbackName && !placeholderPattern.test(fallbackName) && fallbackName !== `Tourist (${uid})`) {
+    // 'Tourist' / 'Tourist (uid)' are placeholder labels injected by the
+    // slot/uid fallbacks — never display them when a real profile name
+    // exists. (The plain 'Tourist' form comes from joinedPlaceholders in
+    // viewSlotSession; the parenthesized form is the older fallback format.)
+    const isPlaceholder =
+      fallbackName === 'Tourist' ||
+      placeholderPattern.test(fallbackName) ||
+      fallbackName === `Tourist (${uid})`;
+
+    if (fallbackName && !isPlaceholder) {
       return fallbackName;
     }
 
@@ -734,7 +924,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
       return userSnap.firstName.trim();
     }
 
-    return fallbackName && placeholderPattern.test(fallbackName) ? 'Tourist' : fallbackName || 'Tourist';
+    return fallbackName && !isPlaceholder ? fallbackName : 'Tourist';
   }
 
   async viewTouristInfo(session: Session) {
@@ -849,6 +1039,24 @@ export class TourGuidePage implements OnInit, OnDestroy {
       .map((tourist) => tourist.name)
       .filter((name): name is string => typeof name === 'string' && name.trim().length > 0);
 
+    // Resolve the FULL destination list for the session's tour type — the
+    // session doc only carries the first destination's name, so without this
+    // the modal shows a single stop instead of every stop on the tour.
+    let destinationsLabel = session.destinations || session.destination || '—';
+    if (session.tourTypeId) {
+      const tourType = this.allTourTypes.find((type) => type.id === session.tourTypeId);
+      const destinationIds = tourType?.destinationIds || [];
+      if (destinationIds.length > 0) {
+        const destinationNames = destinationIds
+          .slice(0, 20)
+          .map((id) => this.destinationNamesById.get(id) || '')
+          .filter(Boolean);
+        if (destinationNames.length > 0) {
+          destinationsLabel = destinationNames.join(', ');
+        }
+      }
+    }
+
     this.selectedTourist = {
       sessionId: session.id,
       sessionStatus: session.status,
@@ -858,11 +1066,15 @@ export class TourGuidePage implements OnInit, OnDestroy {
       name: visibleNames[0] || 'Tourist',
       email: session.email,
       tourTypeName: session.tourTypeName || '—',
-      destinations: session.destinations || session.destination || '—',
+      destinations: destinationsLabel,
       destination: session.destination,
       tourDate: session.tourDate,
       guideName: session.guideName,
-      tourists: session.tourists,
+      // Count what is actually rendered: the roster when present, otherwise
+      // the uid list the modal falls back to. session.tourists can be 0 while
+      // touristUids is populated (partial-sync sessions), which made the
+      // modal say "0 people" while showing rows.
+      tourists: touristList.length > 0 ? touristList.length : session.tourists,
       touristList: hydratedTouristList
     };
     this.showTouristModal = true;
@@ -932,6 +1144,19 @@ export class TourGuidePage implements OnInit, OnDestroy {
       }
     }
 
+    if (!session && slot.setId && slot.slotId) {
+      const sessionSetId = `set-${slot.setId}-${slot.slotId}`;
+      try {
+        const snap = await getDoc(doc(this.db, 'sessions', sessionSetId));
+        if (snap.exists()) {
+          session = this.mapSession({ id: snap.id, ...snap.data() });
+          console.log('[viewSlotSession] Found session-set session:', session.id);
+        }
+      } catch (err) {
+        console.error('Failed to load session-set session:', err);
+      }
+    }
+
     if (!session) {
       console.warn('[viewSlotSession] No session found for slot:', { date: slot.date, time: slot.startTime, guide: slot.guideName, sessionId: slot.sessionId });
       // Legacy-only fallback for old slots that were created before sessionId
@@ -957,6 +1182,21 @@ export class TourGuidePage implements OnInit, OnDestroy {
     }
 
     if (session) {
+      // The slot is the source of truth for who registered. A session doc
+      // can exist (e.g. QR generated before anyone joined) while the join's
+      // roster sync to it failed — in that partial-sync state the slot still
+      // has joinedUserIds but the session carries no tourist data. Merge the
+      // slot joiners in so the modal always shows who actually joined.
+      const hasTouristData =
+        (Array.isArray(session.touristList) && session.touristList.length > 0) ||
+        (Array.isArray(session.touristUids) && session.touristUids.length > 0);
+      if (!hasTouristData && slot.joinedUserIds.length > 0) {
+        session = {
+          ...session,
+          touristUids: slot.joinedUserIds,
+          tourists: slot.joinedUserIds.length,
+        };
+      }
       await this.viewTouristInfo(session);
       return;
     }
@@ -1004,6 +1244,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
       endTime: slot.endTime,
       duration: slot.duration,
       tourists: slot.joinedTourists,
+      checkedInCount: Array.isArray(slot.checkedInUids) ? slot.checkedInUids.length : 0,
       status: 'On-going',
       touristList: [...joinedPlaceholders, ...cancelledPlaceholders],
       touristUids: slot.joinedUserIds,
@@ -1015,20 +1256,41 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
   async cancelSlotSession(slot: AvailableSlot) {
     if (slot.sessionId) return this.cancelSession(slot.sessionId);
-    const reason = prompt('Enter a reason for cancelling this slot:', 'Cancelled by admin');
-    if (!reason?.trim()) return;
+    // Use the same styled cancel modal as sessions instead of a bare
+    // window.prompt(), so the reason is captured consistently.
+    this.cancelSlot = slot;
+    this.cancelSessionId = null;
+    this.cancelReason = '';
+    this.showCancelModal = true;
+  }
+
+  async archiveSessionSet(slot: AvailableSlot) {
+    if (!this.canUpdateSession || !slot.setId) return;
+    if (!confirm(`Archive all availability for ${slot.guideName}? Booked sessions will be preserved.`)) return;
+
     try {
-      await updateDoc(doc(this.db, 'tourSessionSets', slot.setId, 'slots', slot.slotId), {
-        status: 'cancelled',
-        cancelReason: reason.trim(),
-        cancelledAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+      const now = new Date().toISOString();
+      await updateDoc(doc(this.db, 'tourSessionSets', slot.setId), {
+        status: 'archived',
+        updatedAt: now,
       });
-      this.overlay.show('Session Set slot cancelled successfully!');
+
+      const slotsSnapshot = await getDocs(collection(this.db, 'tourSessionSets', slot.setId, 'slots'));
+      await Promise.all(slotsSnapshot.docs
+        .filter(slotSnapshot => {
+          const data = slotSnapshot.data();
+          return Number(data['bookedCount'] || 0) === 0 && data['status'] === 'open';
+        })
+        .map(slotSnapshot => updateDoc(slotSnapshot.ref, {
+          status: 'closed',
+          updatedAt: now,
+        })));
+
+      this.overlay.show('Session set archived successfully.');
       await this.loadAvailableSlots();
     } catch (err) {
-      console.error('Failed to cancel Session Set slot:', err);
-      this.overlay.show('Could not cancel the slot. Please try again.', 'Error');
+      console.error('Failed to archive session set:', err);
+      this.overlay.show('Could not archive the session set. Please try again.', 'Error');
     }
   }
 
@@ -1044,11 +1306,12 @@ export class TourGuidePage implements OnInit, OnDestroy {
   closeCancelModal() {
     this.showCancelModal = false;
     this.cancelSessionId = null;
+    this.cancelSlot = null;
     this.cancelReason = '';
   }
 
   async confirmCancelSession() {
-    if (!this.cancelSessionId || !this.canUpdateSession) return;
+    if (!this.canUpdateSession) return;
     const trimmedReason = this.cancelReason.trim();
     if (!trimmedReason) {
       this.overlay.show('Please provide a valid cancellation reason before continuing.');
@@ -1057,6 +1320,23 @@ export class TourGuidePage implements OnInit, OnDestroy {
 
     this.isLoading = true;
     try {
+      // Slot-only cancellation (no session doc yet): update the published
+      // slot directly, same as the old cancelSlotSession prompt flow.
+      if (this.cancelSlot) {
+        const slot = this.cancelSlot;
+        await updateDoc(doc(this.db, 'tourSessionSets', slot.setId, 'slots', slot.slotId), {
+          status: 'cancelled',
+          cancelReason: trimmedReason,
+          cancelledAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        await this.loadAvailableSlots();
+        this.closeCancelModal();
+        this.overlay.show('Session Set slot cancelled successfully!');
+        return;
+      }
+
+      if (!this.cancelSessionId) return;
       const sessionRef = doc(this.db, this.COLLECTION, this.cancelSessionId);
       const cancelledAt = new Date().toISOString();
       await runTransaction(this.db, async (transaction) => {
@@ -1070,6 +1350,20 @@ export class TourGuidePage implements OnInit, OnDestroy {
           ...(Array.isArray(sessionData.cancelledUids) ? sessionData.cancelledUids : []),
           ...touristUids,
         ]));
+
+        // Firestore transactions require every read before any write — read
+        // the linked slot (or guide availability) up front, then write.
+        let slotRef: any = null;
+        let slotSnap: any = null;
+        let guideRef: any = null;
+        let guideSnap: any = null;
+        if (sessionData.setId && sessionData.slotId) {
+          slotRef = doc(this.db, 'tourSessionSets', sessionData.setId, 'slots', sessionData.slotId);
+          slotSnap = await transaction.get(slotRef);
+        } else if (sessionData.guideId) {
+          guideRef = doc(this.db, 'tourGuides', sessionData.guideId);
+          guideSnap = await transaction.get(guideRef);
+        }
 
         transaction.update(sessionRef, {
           status: 'Cancelled',
@@ -1085,9 +1379,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
           })),
         });
 
-        if (sessionData.setId && sessionData.slotId) {
-          const slotRef = doc(this.db, 'tourSessionSets', sessionData.setId, 'slots', sessionData.slotId);
-          const slotSnap = await transaction.get(slotRef);
+        if (slotRef && slotSnap) {
           if (slotSnap.exists()) {
             transaction.update(slotRef, {
               status: 'cancelled',
@@ -1101,9 +1393,7 @@ export class TourGuidePage implements OnInit, OnDestroy {
           return;
         }
 
-        if (!sessionData.guideId) return;
-        const guideRef = doc(this.db, 'tourGuides', sessionData.guideId);
-        const guideSnap = await transaction.get(guideRef);
+        if (!guideRef || !guideSnap) return;
         if (!guideSnap.exists()) return;
 
         const slots = Array.isArray(guideSnap.data()['availabilitySlots'])

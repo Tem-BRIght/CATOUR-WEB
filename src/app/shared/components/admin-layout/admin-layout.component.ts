@@ -25,13 +25,12 @@ export class AdminLayoutComponent implements OnInit, OnDestroy {
     { label: 'Tourguide Schedules', route: '/tourguide' },
     { label: 'Feedback & Ratings', route: '/feedback-ratings' },
     { label: 'Monitor Real-Time Activity', route: '/monitoring' },
-    { label: 'Number of Tourist / Tours', route: '/number-of-tourist' },
+    { label: 'Number of Individuals / Group Tours', route: '/number-of-tourist' },
     { label: 'Destinations', route: '/destinations' },
     { label: 'Users', route: '/users', section: 'Account Management' },
     { label: 'Tour Guides', route: '/tour-guides' },
     { label: 'Admins', route: '/admins', superOnly: true },
     { label: 'Support Tickets', route: '/support/tickets', section: 'Support' },
-    { label: 'Problem Reports', route: '/support/reports' },
   ];
 
   get visibleNavItems() {

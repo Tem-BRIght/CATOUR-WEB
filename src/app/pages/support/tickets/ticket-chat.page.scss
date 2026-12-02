@@ -208,6 +208,8 @@
 }
 
 .message.admin-message .message-sender { color: #166534; }
+.message-attachment { display: block; width: min(240px, 100%); max-height: 240px; object-fit: cover; border-radius: 10px; margin-bottom: 6px; }
+.message-attachment-link { display: block; cursor: zoom-in; }
 .message p { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.4; }
 .message time { display: block; margin-top: 3px; color: #65717c; font-size: 10.5px; text-align: right; }
 

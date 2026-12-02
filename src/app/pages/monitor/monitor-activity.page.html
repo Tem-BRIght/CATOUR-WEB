@@ -37,7 +37,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngIf="currentTours.length === 0">
+            <tr *ngIf="!isLoading && currentTours.length === 0">
               <td colspan="7" class="empty-state empty-state-table">
                 No active tours found.
               </td>

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
@@ -8,14 +8,15 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getFirestore,
   collection,
-  getDocs,
+  onSnapshot,
   updateDoc,
-  deleteDoc,
   doc,
   setDoc,
   Firestore,
+  Unsubscribe,
 } from 'firebase/firestore';
 import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { environment } from '../../../environments/environment';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -60,7 +61,7 @@ interface AdminAccount {
   standalone:  true,
   imports:     [CommonModule, FormsModule, AdminLayoutComponent, PageAccessibilityDirective],
 })
-export class AdminAccountsPage implements OnInit {
+export class AdminAccountsPage implements OnInit, OnDestroy {
 
   admins:        AdminAccount[] = [];   // active + inactive
   pendingAdmins: AdminAccount[] = [];   // awaiting approval
@@ -98,6 +99,7 @@ export class AdminAccountsPage implements OnInit {
 
   private db: Firestore;
   private readonly ADMINS_COLL = 'admins';
+  private adminsUnsubscribe: Unsubscribe | null = null;
 
   // authService is intentionally public so the template can call
   // authService.isSuperAdmin() directly if needed.
@@ -112,13 +114,19 @@ export class AdminAccountsPage implements OnInit {
     await this.loadAdmins();
   }
 
+  ngOnDestroy(): void {
+    this.adminsUnsubscribe?.();
+    this.adminsUnsubscribe = null;
+  }
+
   // ── Data loading ───────────────────────────────────────────────────────────
 
   async loadAdmins() {
     this.isFetching = true;
     try {
-      const snapshot = await getDocs(collection(this.db, this.ADMINS_COLL));
-      const all: AdminAccount[] = snapshot.docs.map(d => {
+      this.adminsUnsubscribe?.();
+      this.adminsUnsubscribe = onSnapshot(collection(this.db, this.ADMINS_COLL), (snapshot) => {
+        const all: AdminAccount[] = snapshot.docs.map(d => {
         const data = d.data();
         return {
           id:          d.id,
@@ -130,16 +138,21 @@ export class AdminAccountsPage implements OnInit {
           status:      data['status']      || 'active',
           createdAt:   this.parseDate(data['createdAt']),
         } as AdminAccount;
-      });
+        });
 
-      // Split into pending vs active/inactive
-      this.pendingAdmins = all.filter(a => a.status === 'pending');
-      this.admins        = all.filter(a => a.status !== 'pending');
+        // Split into pending vs active/inactive
+        this.pendingAdmins = all.filter(a => a.status === 'pending');
+        this.admins        = all.filter(a => a.status !== 'pending');
+        this.isFetching = false;
+      }, (err) => {
+        console.error('Error listening for admin updates:', err);
+        this.errorMessage = 'Failed to load admin accounts.';
+        this.isFetching = false;
+      });
 
     } catch (err) {
       console.error('Error loading admins:', err);
       this.errorMessage = 'Failed to load admin accounts.';
-    } finally {
       this.isFetching = false;
     }
   }
@@ -386,7 +399,9 @@ export class AdminAccountsPage implements OnInit {
     if (!this.adminToDelete || !this.isSuperAdmin) return;
     this.isLoading = true;
     try {
-      await deleteDoc(doc(this.db, this.ADMINS_COLL, this.adminToDelete.id));
+      const functions = getFunctions(getApp(), 'us-central1');
+      const deleteUserAccount = httpsCallable(functions, 'deleteUserAccount');
+      await deleteUserAccount({ targetUid: this.adminToDelete.id });
       this.admins = this.admins.filter(a => a.id !== this.adminToDelete!.id);
       this.closeDeleteModal();
     } catch (err) {

@@ -33,7 +33,6 @@
             <th>Name</th>
             <th>Email</th>
             <th>Role</th>
-            <th>Online</th>
             <th>Profile Completion</th>
             <th>Status</th>
             <th>Email Verified</th>
@@ -62,19 +61,13 @@
               </span>
             </td>
             <td>
-              <span class="online-indicator" [class.is-online]="user.status === 'online'">
-                <span class="online-dot"></span>
-                {{ user.status === 'online' ? 'Online' : 'Offline' }}
-              </span>
-            </td>
-            <td>
               <span class="completion-label" [style.color]="getCompletionColor(getProfileCompletion(user))">
                 {{ getProfileCompletion(user) }}%
               </span>
             </td>
             <td>
-              <span class="status-badge" [class.scheduled-deletion]="user.deletionStatus === 'scheduled'" [class.active]="user.deletionStatus !== 'scheduled'">
-                {{ user.deletionStatus === 'scheduled' ? 'Scheduled for deletion' : 'Active' }}
+              <span class="status-badge" [class.scheduled-deletion]="user.deletionStatus === 'scheduled'" [class.active]="user.status === 'online'">
+                {{ user.deletionStatus === 'scheduled' ? 'Scheduled for deletion' : user.status === 'online' ? 'Online' : 'Offline' }}
               </span>
             </td>
             <td>

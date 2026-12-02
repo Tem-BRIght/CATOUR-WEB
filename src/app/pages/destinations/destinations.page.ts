@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Loader } from '@googlemaps/js-api-loader';
 import { initializeApp, getApps } from 'firebase/app';
@@ -13,6 +13,8 @@ import {
   getFirestore,
   orderBy,
   query,
+  onSnapshot,
+  Unsubscribe,
   updateDoc,
 } from 'firebase/firestore';
 import { environment } from '../../../environments/environment';
@@ -62,7 +64,7 @@ interface DestinationItem {
     PageAccessibilityDirective,
   ],
 })
-export class DestinationsPage implements OnInit {
+export class DestinationsPage implements OnInit, OnDestroy {
   isSuperAdmin = false;
   canCreate = true;
   canUpdate = true;
@@ -105,6 +107,15 @@ export class DestinationsPage implements OnInit {
   dragOverImageIndex: number | null = null;
   private map: any = null;
   private marker: any = null;
+  private destinationsUnsubscribe: Unsubscribe | null = null;
+  private rankingUnsubscribe: Unsubscribe | null = null;
+  private tourTypesUnsubscribe: Unsubscribe | null = null;
+  private readonly destinationPinIcon = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
+<svg width="40" height="50" viewBox="0 0 40 50" xmlns="http://www.w3.org/2000/svg">
+  <path d="M20 1C9.5 1 1 9.4 1 19.7 1 33.6 20 49 20 49s19-15.4 19-29.3C39 9.4 30.5 1 20 1z" fill="#1555ad" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="20" cy="19.5" r="9" fill="#ffffff"/>
+  <path d="M20 14.2c-2.8 0-5 2.2-5 5 0 3.7 5 9 5 9s5-5.3 5-9c0-2.8-2.2-5-5-5zm0 6.8a1.8 1.8 0 110-3.6 1.8 1.8 0 010 3.6z" fill="#1555ad"/>
+</svg>`.trim())}`;
 
   ngOnInit(): void {
     this.isSuperAdmin = this.authService.isSuperAdmin();
@@ -116,14 +127,26 @@ export class DestinationsPage implements OnInit {
     this.loadTourTypes();
   }
 
+  ngOnDestroy(): void {
+    this.destinationsUnsubscribe?.();
+    this.destinationsUnsubscribe = null;
+    this.rankingUnsubscribe?.();
+    this.rankingUnsubscribe = null;
+    this.tourTypesUnsubscribe?.();
+    this.tourTypesUnsubscribe = null;
+  }
+
   async loadDestinations(): Promise<void> {
     this.isLoading = true;
     this.isFetching = true;
     this.errorMessage = '';
 
     try {
-      const snapshot = await getDocs(query(collection(this.db, 'destinations'), orderBy('createdAt', 'desc')));
-      this.allDestinations = snapshot.docs.map((docSnap) => {
+      this.destinationsUnsubscribe?.();
+      this.destinationsUnsubscribe = onSnapshot(
+        query(collection(this.db, 'destinations'), orderBy('createdAt', 'desc')),
+        (snapshot) => {
+          this.allDestinations = snapshot.docs.map((docSnap) => {
         const data = docSnap.data();
         const galleryImages = Array.isArray(data['images']) ? data['images'].filter(Boolean) as string[] : [];
         const primaryImage = data['imageUrl'] || data['image'] || galleryImages[0] || 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
@@ -150,19 +173,26 @@ export class DestinationsPage implements OnInit {
           createdAt: this.formatDate(data['createdAt']),
           updatedAt: this.formatDate(data['updatedAt']),
         } satisfies DestinationItem;
-      });
+          });
 
-      this.applyFilters();
-      this.refreshStats();
+          this.applyFilters();
+          this.refreshStats();
+          this.isLoading = false;
+          this.isFetching = false;
+          this.totalItems = this.filteredDestinations.length;
+        },
+        (error) => {
+          console.error('[DestinationsPage] Destination listener failed:', error);
+          this.errorMessage = 'Failed to load destination content. Please try again.';
+          this.isLoading = false;
+          this.isFetching = false;
+        },
+      );
     } catch (error) {
       console.error('[DestinationsPage] Failed to load destinations:', error);
       this.errorMessage = 'Failed to load destination content. Please try again.';
       this.allDestinations = [];
       this.filteredDestinations = [];
-    } finally {
-      this.isLoading = false;
-      this.isFetching = false;
-      this.totalItems = this.filteredDestinations.length;
     }
   }
 
@@ -205,33 +235,39 @@ export class DestinationsPage implements OnInit {
 
   async loadTourTypes(): Promise<void> {
     try {
-      const snapshot = await getDocs(collection(this.db, 'tourTypes'));
-      this.allTourTypes = snapshot.docs
-        .map((tourType) => ({
-          id: tourType.id,
-          name: String(tourType.data()['name'] || tourType.data()['title'] || 'Unnamed tour type'),
-          description: String(tourType.data()['description'] || ''),
-          destinations: Array.isArray(tourType.data()['destinations']) ? tourType.data()['destinations'] : [],
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      this.tourTypesUnsubscribe?.();
+      this.tourTypesUnsubscribe = onSnapshot(collection(this.db, 'tourTypes'), (snapshot) => {
+        this.allTourTypes = snapshot.docs
+          .map((tourType) => ({
+            id: tourType.id,
+            name: String(tourType.data()['name'] || tourType.data()['title'] || 'Unnamed tour type'),
+            description: String(tourType.data()['description'] || ''),
+            destinations: Array.isArray(tourType.data()['destinations']) ? tourType.data()['destinations'] : [],
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name));
 
-      // Keep the destination view correct even for older records that only
-      // stored the assignment on tourTypes/{id}.destinations.
-      const typeIdsByDestination = new Map<string, string[]>();
-      this.allTourTypes.forEach((type) => {
-        (type.destinations || []).forEach((destinationId) => {
-          const ids = typeIdsByDestination.get(destinationId) || [];
-          if (!ids.includes(type.id)) ids.push(type.id);
-          typeIdsByDestination.set(destinationId, ids);
+        // Keep the destination view correct even for older records that only
+        // stored the assignment on tourTypes/{id}.destinations.
+        const typeIdsByDestination = new Map<string, string[]>();
+        this.allTourTypes.forEach((type) => {
+          (type.destinations || []).forEach((destinationId) => {
+            const ids = typeIdsByDestination.get(destinationId) || [];
+            if (!ids.includes(type.id)) ids.push(type.id);
+            typeIdsByDestination.set(destinationId, ids);
+          });
         });
+
+        this.allDestinations = this.allDestinations.map((destination) => ({
+          ...destination,
+          tourTypeIds: Array.from(new Set([
+            ...(destination.tourTypeIds || []),
+            ...(typeIdsByDestination.get(destination.id) || []),
+          ])),
+        }));
+      }, (error) => {
+        console.error('[DestinationsPage] Tour type listener failed:', error);
+        this.allTourTypes = [];
       });
-      this.allDestinations = this.allDestinations.map((destination) => ({
-        ...destination,
-        tourTypeIds: Array.from(new Set([
-          ...(destination.tourTypeIds || []),
-          ...(typeIdsByDestination.get(destination.id) || []),
-        ])),
-      }));
     } catch (error) {
       console.error('[DestinationsPage] Failed to load tour types:', error);
       this.allTourTypes = [];
@@ -346,13 +382,21 @@ export class DestinationsPage implements OnInit {
 
   async loadRanking(): Promise<void> {
     try {
-      const snapshot = await getDocs(collection(this.db, 'visits'));
-      const counts = new Map<string, number>();
-      snapshot.docs.forEach((visit) => {
-        const name = String(visit.data()['destinationTop'] || '');
-        if (name) counts.set(name, (counts.get(name) || 0) + 1);
+      this.rankingUnsubscribe?.();
+      this.rankingUnsubscribe = onSnapshot(collection(this.db, 'visits'), (snapshot) => {
+        const counts = new Map<string, number>();
+        snapshot.docs.forEach((visit) => {
+          const name = String(visit.data()['destinationTop'] || '');
+          if (name) counts.set(name, (counts.get(name) || 0) + 1);
+        });
+        this.rankMap = new Map([...counts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([name], index) => [name, index + 1]));
+      }, (error) => {
+        console.warn('[DestinationsPage] Ranking listener unavailable; continuing without visit rankings.', error);
+        this.rankMap = new Map();
       });
-      this.rankMap = new Map([...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name], index) => [name, index + 1]));
     } catch (error) {
       console.warn('[DestinationsPage] Ranking unavailable; continuing without visit rankings.', error);
       this.rankMap = new Map();
@@ -574,7 +618,16 @@ export class DestinationsPage implements OnInit {
         ],
       });
       if (this.form.locationCoords) {
-        this.marker = new googleMaps.Marker({ position: coords, map: this.map, title: String(this.form.name || 'Destination') });
+        this.marker = new googleMaps.Marker({
+          position: coords,
+          map: this.map,
+          title: String(this.form.name || 'Destination'),
+          icon: {
+            url: this.destinationPinIcon,
+            scaledSize: new googleMaps.Size(38, 48),
+            anchor: new googleMaps.Point(19, 46),
+          },
+        });
       }
       this.map.addListener('click', (event: any) => {
         if (event.latLng) this.setLocation(event.latLng.lat(), event.latLng.lng());
@@ -587,7 +640,16 @@ export class DestinationsPage implements OnInit {
   private setLocation(lat: number, lng: number): void {
     this.form.locationCoords = { lat, lng };
     if (this.marker) this.marker.setPosition({ lat, lng });
-    else if (this.map) this.marker = new (window as any).google.maps.Marker({ position: { lat, lng }, map: this.map, title: String(this.form.name || 'Destination') });
+    else if (this.map) this.marker = new (window as any).google.maps.Marker({
+      position: { lat, lng },
+      map: this.map,
+      title: String(this.form.name || 'Destination'),
+      icon: {
+        url: this.destinationPinIcon,
+        scaledSize: new (window as any).google.maps.Size(38, 48),
+        anchor: new (window as any).google.maps.Point(19, 46),
+      },
+    });
   }
 
   private destroyMap(): void {

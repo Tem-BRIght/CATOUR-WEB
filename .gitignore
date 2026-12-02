@@ -68,3 +68,8 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Local environment and machine configuration
+.env
+.env.*
+android/local.properties

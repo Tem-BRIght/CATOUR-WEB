@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
@@ -18,6 +18,8 @@ import {
   setDoc,
   query,
   where,
+  onSnapshot,
+  Unsubscribe,
   Firestore,
 } from 'firebase/firestore';
 import {
@@ -67,7 +69,8 @@ interface TourGuide {
   assignedDestName:   string;
   availabilityStatus: string;
   photoUrl:           string;
-  status:             'active' | 'inactive' | 'online';
+  status:             'active' | 'inactive' | 'online' | 'offline';
+  lastActive?:        any;
   mustChangePassword: boolean;
   createdAt:          string;
   tourTypeIds?:         string[];
@@ -116,7 +119,7 @@ function newEndMinutesForSlot(start: string, end: string): number {
   standalone:  true,
   imports:     [CommonModule, FormsModule, AdminLayoutComponent, FilterBarComponent],
 })
-export class TourGuideManagementPage implements OnInit {
+export class TourGuideManagementPage implements OnInit, OnDestroy {
 
   isSuperAdmin = false;
   canCreate    = true;
@@ -136,6 +139,7 @@ export class TourGuideManagementPage implements OnInit {
   showScheduleModal = false;
   selectedGuide:    TourGuide | null = null;
   errorMessage      = '';
+  createdGuideCredentials: { email: string; password: string } | null = null;
 
 
   // ── Add / Edit guide form ──────────────────────────────────────────────────
@@ -159,7 +163,7 @@ export class TourGuideManagementPage implements OnInit {
     assignedDestId:     '',
     availabilityStatus: 'Available',
     photoUrl:           '',
-    status:             'active' as 'active' | 'inactive' | 'online',
+    status:             'active' as 'active' | 'inactive' | 'online' | 'offline',
     tempPassword:       '',
     role:               'tourGuide',
   };
@@ -184,12 +188,17 @@ export class TourGuideManagementPage implements OnInit {
   newSlot = { date: '', startTime: '', endTime: '', maxSpots: 10 };
   availabilitySlots: { date: string; startTime: string; endTime: string; duration: string; maxSpots: number; sessionCount?: number; joinedUserIds?: string[] }[] = [];
   editingSlotIndex: number | null = null;
+  slotMutationLoading = false;
 
   locationSearchQuery = '';
   locationPredictions: { description: string; placeId: string }[] = [];
   locationSearching = false;
   private locationSearchTimer: number | null = null;
   private googleMapsPlacesLoaded = false;
+  private guidesUnsubscribe: Unsubscribe | null = null;
+  private destinationsUnsubscribe: Unsubscribe | null = null;
+  private tourTypesUnsubscribe: Unsubscribe | null = null;
+  private statusRefreshTimer: number | null = null;
 
   private calcDuration(start: string, end: string): string {
     if (!start || !end) return '';
@@ -268,6 +277,7 @@ export class TourGuideManagementPage implements OnInit {
   }
 
   async removeAvailabilitySlot(index: number) {
+    if (this.slotMutationLoading) return;
     const slot = this.availabilitySlots[index];
     if (!slot) return;
     if (!confirm(`Delete the slot for ${slot.date} ${slot.startTime} - ${slot.endTime}?`)) return;
@@ -281,6 +291,7 @@ export class TourGuideManagementPage implements OnInit {
     }
 
     if (this.selectedGuide) {
+      this.slotMutationLoading = true;
       try {
         const slotsToSave = this.availabilitySlots.map((currentSlot) => ({
           date: currentSlot.date,
@@ -298,6 +309,8 @@ export class TourGuideManagementPage implements OnInit {
         this.availabilitySlots = previousSlots;
         console.error('Failed to delete availability slot:', err);
         this.overlay.show('The slot could not be deleted. Please try again.', 'Error');
+      } finally {
+        this.slotMutationLoading = false;
       }
     }
   }
@@ -435,6 +448,18 @@ export class TourGuideManagementPage implements OnInit {
   async ngOnInit() {
     this.setPermissions();
     await Promise.all([this.loadGuides(), this.loadAllDestinations(), this.loadTourTypes()]);
+    this.statusRefreshTimer = window.setInterval(() => this.refreshGuideStatuses(), 60_000);
+  }
+
+  ngOnDestroy(): void {
+    this.guidesUnsubscribe?.();
+    this.guidesUnsubscribe = null;
+    this.destinationsUnsubscribe?.();
+    this.destinationsUnsubscribe = null;
+    this.tourTypesUnsubscribe?.();
+    this.tourTypesUnsubscribe = null;
+    if (this.statusRefreshTimer) window.clearInterval(this.statusRefreshTimer);
+    if (this.locationSearchTimer) window.clearTimeout(this.locationSearchTimer);
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -484,6 +509,31 @@ export class TourGuideManagementPage implements OnInit {
     this.applyFilters();
   }
 
+  private deriveGuideOnlineStatus(data: Record<string, any>): 'online' | 'offline' {
+    const storedStatus = String(data['status'] ?? '').trim().toLowerCase();
+    if (storedStatus === 'offline' || storedStatus === 'inactive') return 'offline';
+
+    const raw = data['lastActive'] ?? data['lastActiveAt'] ?? data['lastSeen'] ?? data['lastSeenAt'] ?? null;
+    if (!raw) return 'offline';
+
+    const activeAt = raw instanceof Date ? raw : raw?.toDate ? raw.toDate() : new Date(raw);
+    if (Number.isNaN(activeAt.getTime())) return 'offline';
+
+    const diffMs = Date.now() - activeAt.getTime();
+    return diffMs >= 0 && diffMs <= 5 * 60 * 1000 ? 'online' : 'offline';
+  }
+
+  private refreshGuideStatuses(): void {
+    let changed = false;
+    this.guides = this.guides.map((guide) => {
+      const status = this.deriveGuideOnlineStatus({ lastActive: guide.lastActive, status: guide.status });
+      if (status === guide.status) return guide;
+      changed = true;
+      return { ...guide, status };
+    });
+    if (changed) this.applyFilters();
+  }
+
   getTourTypeName(id: string): string {
     return this.allTourTypes.find(t => t.id === id)?.name || id;
   }
@@ -503,8 +553,9 @@ export class TourGuideManagementPage implements OnInit {
     this.isFetching   = true;
     this.errorMessage = '';
     try {
-      const snapshot = await getDocs(collection(this.db, this.GUIDES_COLL));
-      this.guides = snapshot.docs.map(d => {
+      this.guidesUnsubscribe?.();
+      this.guidesUnsubscribe = onSnapshot(collection(this.db, this.GUIDES_COLL), (snapshot) => {
+        this.guides = snapshot.docs.map(d => {
         const data = d.data();
         return {
           id:                 d.id,
@@ -525,30 +576,40 @@ export class TourGuideManagementPage implements OnInit {
           assignedDestName:   data['assignedDestName']   || '',
           availabilityStatus: data['availabilityStatus'] || 'Available',
           photoUrl:           data['photoUrl']           || '',
-          status:             data['status'] === 'inactive' ? 'inactive' : 'active',
+          status:             this.deriveGuideOnlineStatus(data),
+          lastActive:        data['lastActive'] ?? data['lastActiveAt'] ?? data['lastSeen'] ?? data['lastSeenAt'] ?? null,
           mustChangePassword: data['mustChangePassword'] ?? true,
           createdAt:          this.parseDate(data['createdAt']),
           tourTypeIds:        normalizeTourTypeIds(data['tourTypeIds']),
           assignedDestinationIds: normalizeTourTypeIds(data['assignedDestinationIds']),
           availabilitySlots:  data['availabilitySlots'] || [],
         } as TourGuide;
+        });
+        this.applyFilters();
+        this.isFetching = false;
+      }, (err) => {
+        console.error('Error listening for guide updates:', err);
+        this.errorMessage = 'Failed to load tour guides.';
+        this.isFetching = false;
       });
-      this.applyFilters();
     } catch (err) {
       console.error('Error loading guides:', err);
       this.errorMessage = 'Failed to load tour guides.';
-    } finally {
       this.isFetching = false;
     }
   }
 
   async loadAllDestinations() {
     try {
-      const snapshot = await getDocs(collection(this.db, this.DEST_COLL));
-      this.allDestinations = snapshot.docs.map(d => ({
+      this.destinationsUnsubscribe?.();
+      this.destinationsUnsubscribe = onSnapshot(collection(this.db, this.DEST_COLL), (snapshot) => {
+        this.allDestinations = snapshot.docs.map(d => ({
         id:   d.id,
         name: d.data()['title'] || d.data()['name'] || 'Unnamed',
-      }));
+        }));
+      }, (err) => {
+        console.error('Error listening for destination updates:', err);
+      });
     } catch (err) {
       console.error('Error loading destinations:', err);
     }
@@ -556,16 +617,18 @@ export class TourGuideManagementPage implements OnInit {
 
   async loadTourTypes() {
     try {
-      const snapshot = await getDocs(collection(this.db, 'tourTypes'));
-      // id must be applied AFTER the spread — otherwise a stray `id` field
-      // inside a tourTypes document's own data silently overwrites the
-      // real, unique Firestore doc id, which makes 2+ tour types resolve
-      // to the same id and their checkboxes toggle together in the Assign
-      // modal below.
-      this.allTourTypes = snapshot.docs.map(doc => ({
-        ...doc.data() as any,
-        id: doc.id
-      }));
+      this.tourTypesUnsubscribe?.();
+      this.tourTypesUnsubscribe = onSnapshot(collection(this.db, 'tourTypes'), (snapshot) => {
+        // Apply the Firestore document ID last so it cannot be overwritten by
+        // a stale or user-provided id field in the document data.
+        this.allTourTypes = snapshot.docs.map(doc => ({
+          ...doc.data() as any,
+          id: doc.id
+        }));
+      }, (err) => {
+        console.error('Error listening for tour type updates:', err);
+        this.allTourTypes = [];
+      });
     } catch (err) {
       console.error('Error loading tour types:', err);
       this.allTourTypes = [];
@@ -775,9 +838,24 @@ export class TourGuideManagementPage implements OnInit {
       const assignedDestName = assignedDest?.name || '';
 
       if (this.isEditing) {
+        const normalizedEmail = this.guideForm.email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+          this.errorMessage = 'Please enter a valid email address.';
+          this.isLoading = false;
+          return;
+        }
+        const functions = getFunctions(this.db.app, 'us-central1');
+        const updateGuide = httpsCallable(functions, 'updateGuideByAdmin');
+        await updateGuide({
+          targetUid: this.guideForm.id,
+          email: normalizedEmail,
+          firstName: this.guideForm.firstName.trim(),
+          lastName: this.guideForm.lastName.trim(),
+        });
         const updatePayload: Record<string, any> = {
           lastName:           this.guideForm.lastName.trim(),
           firstName:          this.guideForm.firstName.trim(),
+          email:              normalizedEmail,
           age:                this.guideForm.age,
           gender:             this.guideForm.gender,
           phone:              this.guideForm.phone,
@@ -804,6 +882,7 @@ export class TourGuideManagementPage implements OnInit {
             firstname: this.guideForm.firstName.trim(),
             surname:   this.guideForm.lastName.trim(),
           },
+          email:             normalizedEmail,
           birthdate:        this.guideForm.birthdate,
           age:              this.guideForm.age,
           gender:           this.guideForm.gender,
@@ -891,13 +970,7 @@ export class TourGuideManagementPage implements OnInit {
           gender:             this.guideForm.gender,
           nationality:        this.guideForm.nationality,
           birthdate:          this.guideForm.birthdate,
-          address: {
-            full:     this.guideForm.address.trim(),
-            region:   this.guideForm.region,
-            city:     this.guideForm.city,
-            district: this.guideForm.district,
-            brgy:     this.guideForm.barangay,
-          },
+          address:            this.guideForm.address.trim(),
           assignedDestId:     this.guideForm.assignedDestId,
           assignedDestName,
           availabilityStatus: this.guideForm.availabilityStatus,
@@ -940,6 +1013,12 @@ export class TourGuideManagementPage implements OnInit {
 
       this.applyFilters();
       this.closeGuideModal();
+      if (!this.isEditing) {
+        this.createdGuideCredentials = {
+          email: this.guideForm.email.trim(),
+          password: this.guideForm.tempPassword,
+        };
+      }
 
     } catch (err: any) {
       console.error('Error saving guide:', err);
@@ -953,17 +1032,14 @@ export class TourGuideManagementPage implements OnInit {
     const name = this.fullName(guide);
     if (!confirm(
       `Delete ${name}?\n\n` +
-      `This removes their Firestore profile but does NOT delete their Firebase Auth login.\n` +
-      `Use the Firebase Console to remove the Auth account if needed.`
+      `This permanently removes their profile and login account.`
     )) return;
 
     this.isLoading = true;
     try {
-      await deleteDoc(doc(this.db, this.GUIDES_COLL, guide.id));
-      await updateDoc(doc(this.db, this.USERS_COLL, guide.id), {
-        status:    'inactive',
-        deletedAt: new Date().toISOString(),
-      }).catch(() => { /* non-fatal */ });
+      const functions = getFunctions(this.db.app, 'us-central1');
+      const deleteUserAccount = httpsCallable(functions, 'deleteUserAccount');
+      await deleteUserAccount({ targetUid: guide.id });
       this.guides = this.guides.filter(g => g.id !== guide.id);
       this.applyFilters();
     } catch (err) {
@@ -977,6 +1053,17 @@ export class TourGuideManagementPage implements OnInit {
   closeGuideModal() {
     this.showGuideModal = false;
     this.errorMessage   = '';
+  }
+
+  closeCredentialsModal() {
+    this.createdGuideCredentials = null;
+  }
+
+  async copyGuideCredentials() {
+    if (!this.createdGuideCredentials) return;
+    const { email, password } = this.createdGuideCredentials;
+    await navigator.clipboard.writeText(`Email: ${email}\nTemporary password: ${password}`);
+    this.overlay.show('Guide login details copied.');
   }
 
   // ── Assign-Destinations Modal ─────────────────────────────────────────────
@@ -1137,6 +1224,33 @@ export class TourGuideManagementPage implements OnInit {
 
       const selectedTourType = this.allTourTypes.find(type => type.id === this.selectedTourTypeIds[0]);
       const functions = getFunctions(this.db.app, 'us-central1');
+
+      // Replace the guide's published availability as one logical version so
+      // older slots cannot remain visible and bookable after an edit.
+      const publishedSets = await getDocs(query(
+        collection(this.db, 'tourSessionSets'),
+        where('guideId', '==', guideId),
+        where('status', '==', 'published'),
+      ));
+      await Promise.all(publishedSets.docs.map(async setSnapshot => {
+        const setRef = doc(this.db, 'tourSessionSets', setSnapshot.id);
+        await updateDoc(setRef, {
+          status: 'archived',
+          updatedAt: new Date().toISOString(),
+        });
+
+        const slotsSnapshot = await getDocs(collection(this.db, 'tourSessionSets', setSnapshot.id, 'slots'));
+        await Promise.all(slotsSnapshot.docs
+          .filter(slotSnapshot => {
+            const bookedCount = Number(slotSnapshot.data()['bookedCount'] || 0);
+            return bookedCount === 0 && slotSnapshot.data()['status'] === 'open';
+          })
+          .map(slotSnapshot => updateDoc(slotSnapshot.ref, {
+            status: 'closed',
+            updatedAt: new Date().toISOString(),
+          })));
+      }));
+
       const createTourSessionSet = httpsCallable(functions, 'createTourSessionSet');
       const sessionSetResult = await createTourSessionSet({
         guideId,

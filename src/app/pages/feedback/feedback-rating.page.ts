@@ -22,6 +22,7 @@ import {
   Unsubscribe
 } from 'firebase/firestore';
 import { environment } from '../../../environments/environment';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import * as XLSX from 'xlsx';
 
 const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.firebase);
@@ -41,6 +42,7 @@ const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.
  */
 interface Feedback {
   id: string;          // Firestore doc id (= userId)
+  userId?: string;
   destId: string;      // parent destination doc id (used for delete path)
   name: string;        // authorName or 'Anonymous'
   destination: string; // resolved from parent destination doc
@@ -126,6 +128,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
   // UI states
   isLoading: boolean          = false;
   isFetching: boolean         = false;
+  isGuideFetching: boolean    = true;
   isGeneratingReport: boolean = false;
   showFeedbackModal: boolean = false;
   selectedFeedback: Feedback | null = null;
@@ -324,6 +327,11 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
     const perDestDocs  = new Map<string, QueryDocumentSnapshot<DocumentData>[]>();
     const unsubs: Unsubscribe[] = [];
 
+    if (destIds.length === 0) {
+      processSnapshot([]);
+      return;
+    }
+
     const merge = () => {
       const all: QueryDocumentSnapshot<DocumentData>[] = [];
       perDestDocs.forEach(docs => all.push(...docs));
@@ -384,6 +392,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
 
     return {
       id:          d.id,
+      userId:      data['userId'] || d.id,
       destId,
       name:        isAnon ? 'Anonymous' : (data['authorName'] || 'Traveller'),
       destination: destName,
@@ -415,6 +424,7 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
    * No composite index needed since this is a single orderBy with no where.
    */
   private subscribeGuideFeedback() {
+    this.isGuideFetching = true;
     try {
       this.guideFeedbackUnsub = onSnapshot(
         query(collection(this.db, 'feedback'), orderBy('createdAt', 'desc')),
@@ -422,11 +432,18 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
           this.guideFeedback = snap.docs.map(d => this.docToGuideFeedback(d));
           this.applyGuideFilters();
           this.computeGuideStats();
+          this.isGuideFetching = false;
         },
-        err => console.error('[feedback-rating] guide feedback listener error:', err)
+        err => {
+          console.error('[feedback-rating] guide feedback listener error:', err);
+          this.isGuideFetching = false;
+          this.errorMessage = 'Failed to load tour guide feedback.';
+        }
       );
     } catch (err) {
       console.error('[feedback-rating] subscribeGuideFeedback failed:', err);
+      this.isGuideFetching = false;
+      this.errorMessage = 'Failed to load tour guide feedback.';
     }
   }
 
@@ -706,11 +723,10 @@ export class FeedbackRatingsPage implements OnInit, OnDestroy {
       this.isLoading    = true;
       this.errorMessage = '';
       try {
-        await deleteDoc(
-          doc(this.db, 'destinations', fb.destId, 'reviews', feedbackId)
-        );
-        // No need to manually splice this.reviews —
-        // the onSnapshot listener will fire and update automatically.
+        const functions = getFunctions(firebaseApp, 'us-central1');
+        const deleteDestinationReview = httpsCallable(functions, 'deleteDestinationReview');
+        await deleteDestinationReview({ destinationId: fb.destId, reviewId: feedbackId });
+
         this.closeModal();
       } catch (err: any) {
         console.error('[feedback-rating] Error deleting feedback:', err);

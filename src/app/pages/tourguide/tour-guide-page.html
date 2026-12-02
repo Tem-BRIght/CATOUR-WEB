@@ -58,7 +58,9 @@
                 </td>
                 <td class="joined-tourists">
                   <span [title]="getSessionTouristStatuses(session)">
-                    {{ session.tourists }} joined
+                    <ng-container *ngIf="session.checkedInCount > 0">
+                      <span class="checked-in-count"> · {{ session.checkedInCount }} checked in</span>
+                    </ng-container>
                   </span>
                 </td>
                 <td>
@@ -79,7 +81,7 @@
                   <button
                     class="action-link cancel"
                     (click)="cancelSession(session.id)"
-                    [disabled]="!canUpdateSession || session.rawStatus !== 'pending'">
+                    [disabled]="!canUpdateSession || (session.rawStatus !== 'pending' && session.rawStatus !== 'active')">
                     Cancel
                   </button>
                 </td>
@@ -101,7 +103,7 @@
       <!-- CANONICAL SESSION SET SLOTS -->
       <div class="table-card" *ngIf="!isLoading && availableSlots.length > 0">
         <div class="card-header slot-summary-header">
-          <h4 class="slot-summary-title">Tour Session Set Slots</h4>
+          <h4 class="slot-summary-title">Tour Session Slots</h4>
           <span class="badge-info slot-summary-badge">{{ availableSlots.length }} slots</span>
         </div>
         <div class="table-container">
@@ -114,7 +116,6 @@
                 <th>Time</th>
                 <th class="text-center">Spots Left</th>
                 <th class="text-center">Joined</th>
-                <th class="text-center">Cancelled</th>
                 <th class="text-center">Actions</th>
               </tr>
             </thead>
@@ -131,12 +132,6 @@
 
                   </span>
                 </td>
-                <td class="text-center">
-                  <span [title]="slot.cancelledNames.join(', ') || 'No cancellations'"
-                        [class.cancelled-count]="slot.cancelledUserIds.length > 0">
-                    {{ slot.cancelledUserIds.length }}
-                  </span>
-                </td>
                 <td class="text-center actions-cell">
                   <button
                     class="action-link view"
@@ -151,6 +146,14 @@
                     (click)="cancelSlotSession(slot)"
                     [disabled]="!canUpdateSession">
                     Cancel
+                  </button>
+                  <span class="action-separator">|</span>
+                  <button
+                    class="action-link cancel"
+                    type="button"
+                    (click)="archiveSessionSet(slot)"
+                    [disabled]="!canUpdateSession">
+                    Archive Set
                   </button>
                 </td>
               </tr>
@@ -170,9 +173,7 @@
             <div class="session-summary">
               <div class="summary-item">
                 <span class="summary-label">Session Status</span>
-                <span class="summary-value status-badge" [class.ongoing]="selectedTourist.rawSessionStatus === 'active'" [class.completed]="selectedTourist.rawSessionStatus === 'ended'" [class.cancelled]="selectedTourist.rawSessionStatus === 'Cancelled'">
                   {{ selectedTourist.sessionStatus }}
-                </span>
               </div>
               <div class="summary-item">
                 <span class="summary-label">Tour Type</span>
@@ -180,7 +181,7 @@
               </div>
               <div class="summary-item">
                 <span class="summary-label">Destinations</span>
-                <span class="summary-value">{{ selectedTourist.destinations }}</span>
+                <span class="summary-value summary-value--destinations">{{ selectedTourist.destinations }}</span>
               </div>
               <div class="summary-item">
                 <span class="summary-label">Tour Date</span>
@@ -210,7 +211,6 @@
                       <th>Address</th>
                       <th>Nationality</th>
                       <th>Religion</th>
-                      <th>Session Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -224,19 +224,11 @@
                       <td>{{ tourist.address || '—' }}</td>
                       <td>{{ tourist.nationality || '—' }}</td>
                       <td>{{ tourist.religion || '—' }}</td>
-                       <td>
-                         <span class="session-status"
-                               [class.checked-in]="tourist.status === 'Checked-In'"
-                               [class.cancelled]="tourist.status === 'Cancelled'">
-                           {{ tourist.status === 'Checked-In' ? 'Checked In' : tourist.status === 'Cancelled' ? 'Cancelled' : 'Joined' }}
-                         </span>
-                       </td>
-                    </tr>
                   </tbody>
                 </table>
               </div>
             </div>
-            <div class="modal-actions" *ngIf="selectedTourist.rawSessionStatus === 'pending'">
+            <div class="modal-actions" *ngIf="selectedTourist.rawSessionStatus === 'pending' || selectedTourist.rawSessionStatus === 'active'">
               <button class="action-link cancel" type="button" (click)="cancelSelectedSession()" [disabled]="!canUpdateSession">
                 Cancel Session
               </button>
@@ -262,7 +254,7 @@
               placeholder="Enter a reason for cancelling this session"></textarea>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" type="button" (click)="closeCancelModal()">Keep Session</button>
+            <button class="btn-secondary"(click)="closeCancelModal()">Keep Session</button>
             <button class="btn-danger" type="button" (click)="confirmCancelSession()" [disabled]="!cancelReason.trim() || isLoading">
               {{ isLoading ? 'Cancelling…' : 'Cancel Session' }}
             </button>

@@ -22,6 +22,9 @@
     <main class="messages" aria-live="polite">
         <div *ngFor="let message of messages" class="message" [class.admin-message]="message.senderRole === 'admin'">
           <span class="message-sender">{{ message.senderRole === 'admin' ? 'You' : (ticket.userName || 'Tourist') }}</span>
+          <a *ngIf="message.imageUrl" class="message-attachment-link" [href]="message.imageUrl" target="_blank" rel="noreferrer">
+            <img class="message-attachment" [src]="message.imageUrl" alt="Support attachment - open full size">
+          </a>
           <p>{{ message.text }}</p>
           <time>{{ messageDate(message.createdAt) | date:'short' }}</time>
         </div>

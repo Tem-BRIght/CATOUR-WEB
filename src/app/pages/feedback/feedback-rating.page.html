@@ -316,7 +316,10 @@
                   <button *ngIf="canDeleteFeedback" class="action-link delete" (click)="deleteGuideFeedback(fb.id)">Delete</button>
                 </td>
               </tr>
-              <tr *ngIf="paginatedGuideFeedback.length === 0">
+              <tr *ngIf="isGuideFetching">
+                <td colspan="6" class="empty-state-cell">Loading tour guide feedback...</td>
+              </tr>
+              <tr *ngIf="!isGuideFetching && paginatedGuideFeedback.length === 0">
                 <td colspan="6" class="empty-state-cell">
                   No tour guide feedback found.
                 </td>

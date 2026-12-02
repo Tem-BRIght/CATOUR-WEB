@@ -8,6 +8,11 @@ import { AuthService } from '../../services/auth.service';
 import { OverlayService } from '../../services/overlay.service';
 import { FirebaseService } from '../../services/firebase.service';
 import * as XLSX from 'xlsx';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getApps, initializeApp } from 'firebase/app';
+import { environment } from '../../../environments/environment';
+
+const firebaseApp = getApps().length ? getApps()[0] : initializeApp(environment.firebase);
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -513,9 +518,25 @@ export class MonitorActivityPage implements OnInit, OnDestroy {
     this.selectedTour    = null;
   }
 
-  cancelSelectedSession() {
-    if (!this.selectedTour) return;
-    this.closeModal();
+  async cancelSelectedSession() {
+    if (!this.selectedTour || !this.canUpdateSession) return;
+    if (this.selectedTour.rawSessionStatus === 'Cancelled' || this.selectedTour.rawSessionStatus === 'ended') return;
+    if (!confirm('Cancel this tour session? This action cannot be undone.')) return;
+
+    const sessionId = this.selectedTour.sessionId;
+    this.isLoading = true;
+    try {
+      const functions = getFunctions(firebaseApp, 'us-central1');
+      const cancelSession = httpsCallable(functions, 'cancelSessionByAdmin');
+      await cancelSession({ sessionId, reason: 'Cancelled by admin from monitoring' });
+
+      this.closeModal();
+    } catch (err) {
+      console.error('Failed to cancel session:', err);
+      window.alert('Failed to cancel the session. Please try again.');
+    } finally {
+      this.isLoading = false;
+    }
   }
 
   // ─── Report generation (real .xlsx via SheetJS) ────────────────────────────

@@ -1,4 +1,4 @@
-<app-admin-layout [title]="'Tourist &amp; Tour Analytics'" [isSuperAdmin]="isSuperAdmin">
+<app-admin-layout [title]="'Individuals &amp; Group Tours Analytics'" [isSuperAdmin]="isSuperAdmin">
   <div slot="actions">
     <button class="btn-secondary" (click)="changePeriod('weekly')" [class.active]="selectedPeriod === 'weekly'">Week</button>
     <button class="btn-secondary" (click)="changePeriod('monthly')" [class.active]="selectedPeriod === 'monthly'">Month</button>
@@ -39,7 +39,7 @@
     <div class="charts-grid">
       <div class="card wide">
         <div class="card-header">
-          <h4>{{ selectedPeriod === 'weekly' ? 'Weekly Tourists and Tours Trends' : selectedPeriod === 'monthly' ? 'Monthly Tourists and Tours Trends' : 'Yearly Tourists and Tours Trends' }}</h4>
+          <h4>{{ selectedPeriod === 'weekly' ? 'Weekly Individuals and Group Tours Trends' : selectedPeriod === 'monthly' ? 'Monthly Individuals and Group Tours Trends' : 'Yearly Individuals and Group Tours Trends' }}</h4>
           <div class="year-select-group">
             <label for="analytics-year" class="sr-only">Select year</label>
             <select id="analytics-year" class="year-select"
@@ -53,7 +53,7 @@
         <div class="chart-container">
           <p *ngIf="monthlyData.length === 0 || (getTotalTourists() === 0 && getTotalTours() === 0)"
              class="empty-state empty-state--chart">
-            No tourist data found for {{ selectedYear }}.
+            No individual data found for {{ selectedYear }}.
           </p>
 
           <div class="bar-chart" *ngIf="getTotalTourists() > 0 || getTotalTours() > 0">
@@ -76,7 +76,7 @@
           </div>
 
           <div class="chart-legend" *ngIf="getTotalTourists() > 0 || getTotalTours() > 0">
-            <span>{{ selectedPeriod === 'weekly' ? 'Tourists and Tours by Week' : selectedPeriod === 'monthly' ? 'Tourists and Tours by Month' : 'Tourists and Tours by Year' }}</span>
+            <span>{{ selectedPeriod === 'weekly' ? 'Individuals and Group Tours by Week' : selectedPeriod === 'monthly' ? 'Individuals and Group Tours by Month' : 'Individuals and Group Tours by Year' }}</span>
           </div>
         </div>
       </div>
@@ -91,8 +91,8 @@
             <thead>
               <tr>
                 <th>Destination</th>
-                <th class="text-center">Tourists</th>
-                <th class="text-center">Tours</th>
+                <th class="text-center">Individuals</th>
+                <th class="text-center">Group Tours</th>
               </tr>
             </thead>
             <tbody>

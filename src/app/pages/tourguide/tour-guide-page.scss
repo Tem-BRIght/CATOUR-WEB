@@ -452,6 +452,20 @@ tr:hover {
   font-size: 11px;
 }
 
+.checked-in-count {
+  color: #27ae60;
+  font-weight: 600;
+}
+
+.joined-tourists span.checked-in-count {
+  display: inline;
+}
+
+.checked-in-count.count-zero {
+  color: #95a5a6;
+  font-weight: 400;
+}
+
 /* STATUS BADGES */
 .status-badge {
   display: inline-block;
@@ -479,6 +493,16 @@ tr:hover {
 .status-badge.cancelled {
   background: #fbe9e7;
   color: #e74c3c;
+}
+
+.status-badge.checked-in {
+  background: #e8f1fb;
+  color: #2474b8;
+}
+
+.status-badge.not-checked-in {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 /* ACTION LINKS */
@@ -582,6 +606,11 @@ tr:hover {
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  /* Dim the page behind every modal — the cancel/tourist overlays share this
+     class and previously had no backdrop, so the table stayed visible and
+     the dialog looked like floating text. */
+  background: rgba(0, 0, 0, 0.45);
+  padding: 16px;
 }
 
 
@@ -669,6 +698,17 @@ tr:hover {
   line-height: 1.5;
   word-break: break-word;
   padding-right: 5px;
+}
+
+/* Destination lists can have several stops — render them compact so they
+   fit the modal's two-column grid instead of stretching the card. */
+.summary-value--destinations {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4a5a6a;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .tourist-list-section {
@@ -1078,6 +1118,17 @@ tr:hover {
 
 .cancel-modal {
   max-width: 480px;
+  width: 100%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* The page has no base .modal-container rule (only .tourist-modal), so the
+     cancel dialog rendered as a transparent, borderless box. Give it the
+     same white card treatment as the tourist modal. */
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
 }
 
 .cancel-modal-body {
